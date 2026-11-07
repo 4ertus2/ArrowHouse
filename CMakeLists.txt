@@ -18,15 +18,18 @@ set(MUTED_ERRORS "-Wno-error=redundant-move -Wno-error=deprecated-declarations -
 set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -pipe -fno-omit-frame-pointer ${PEDANTIC} ${IGNORES}")
 set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -pipe -fno-omit-frame-pointer ${PEDANTIC} ${MUTED_ERRORS} ${IGNORES}")
 
-find_package(Arrow REQUIRED PATHS ${ArrowHouse_DEPS_PATH})
-find_package(GTest)
+# nanoarrow replaces Arrow C++ in this build; it is installed in $HOME/local.
+list(APPEND CMAKE_PREFIX_PATH $ENV{HOME}/local)
+find_package(nanoarrow REQUIRED)
+message(STATUS "nanoarrow package found (target: nanoarrow::nanoarrow)")
 
 if (NOT GTest_FOUND)
   set(GTEST_INCLUDE_DIRS ${ArrowHouse_SOURCE_DIR}/contrib/googletest/googletest/include)
 endif()
 
 include_directories(
-  ${ARROW_INCLUDE_DIR}
+  ${ArrowHouse_SOURCE_DIR}/shim   # before everything else: <arrow/api.h> resolves to the nanoarrow shim
+  $ENV{HOME}/local/include        # nanoarrow headers (system include dir of the local install)
   ${GTEST_INCLUDE_DIRS}
   ${ArrowHouse_SOURCE_DIR}
   ${ArrowHouse_SOURCE_DIR}/base
@@ -37,8 +40,6 @@ add_subdirectory(contrib)
 add_subdirectory(Common)
 add_subdirectory(Columns)
 add_subdirectory(DataStreams)
-add_subdirectory(Functions)
-add_subdirectory(YdbModes)
 
 add_library(
   Agg STATIC
@@ -51,14 +52,16 @@ add_library(
 
 add_library(arrowhouse INTERFACE)
 target_link_libraries(arrowhouse INTERFACE
-  Agg YdbModes Columns DataStreams Common
+  Agg Columns DataStreams Common
   ch_contrib::cityhash
+  nanoarrow::nanoarrow
 )
 target_include_directories(arrowhouse SYSTEM INTERFACE
+  ${ArrowHouse_SOURCE_DIR}/shim
   ${ArrowHouse_SOURCE_DIR}
   ${ArrowHouse_SOURCE_DIR}/base
 )
 
 add_executable(ut_aggregator tests/ut_aggregator.cpp)
-target_link_libraries(ut_aggregator arrowhouse Arrow::arrow_static ch_contrib::gtest)
+target_link_libraries(ut_aggregator arrowhouse ch_contrib::gtest)
 add_test(NAME aggregator COMMAND ut_aggregator)

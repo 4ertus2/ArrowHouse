@@ -1,18 +1,11 @@
+# DataStreams trimmed for the nanoarrow build: only the streams needed by the
+# aggregate core. Kernel-dependent streams (Parquet input, take/filter columns,
+# merge sorting) and the reverse stream were dropped together with their
+# arrow::compute kernels, which the nanoarrow shim does not implement.
+
 add_library(
     DataStreams STATIC
     AggregatingBlockInputStream.cpp
-    FilterColumnsBlockInputStream.cpp
     IBlockInputStream.cpp
-    MergeSortingBlockInputStream.cpp
     MergingAggregatedBlockInputStream.cpp
-    ReverseBlockInputStream.cpp
-    ParquetBlockInputStream.cpp
 )
-
-add_executable(ut_streams_smoke tests/gtest_streams_smoke.cpp)
-target_link_libraries(ut_streams_smoke
-    DataStreams YdbModes Common
-    Arrow::arrow_static
-    ch_contrib::gtest
-)
-add_test(NAME streams_smoke COMMAND ut_streams_smoke)

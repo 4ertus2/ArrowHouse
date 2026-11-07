@@ -35,7 +35,8 @@ public:
     virtual arrow::Result<std::shared_ptr<arrow::DataType>>
     Deserialize(std::shared_ptr<arrow::DataType> /*storage_type*/, const std::string & /*serialized_data*/) const override
     {
-        return std::make_shared<DataTypeAggregateFunction>(AggregateFunctionPtr{}, DataTypes{}, Array{}); // TODO
+        return arrow::Result<std::shared_ptr<arrow::DataType>>(
+            std::make_shared<DataTypeAggregateFunction>(AggregateFunctionPtr{}, DataTypes{}, Array{})); // TODO
     }
 
     std::string Serialize() const override { return {}; } // TODO
@@ -107,16 +108,19 @@ public:
 };
 
 
-class MutableColumnAggregateFunction final : public arrow::ArrayBuilder
+class MutableColumnAggregateFunction final : public arrow::UInt64Builder
 {
 public:
     MutableColumnAggregateFunction(
         const std::shared_ptr<DataTypeAggregateFunction> & data_type_, arrow::MemoryPool * pool = arrow::default_memory_pool())
-        : arrow::ArrayBuilder(pool), data_type(data_type_), builder(std::make_shared<arrow::UInt64Builder>(pool))
+        : arrow::UInt64Builder(pool), data_type(data_type_)
     {
+        /// The finished array carries the extension data type, while the
+        /// storage layout is plain uint64 aggregate state pointers.
+        this->type_ = data_type;
     }
 
-    std::shared_ptr<arrow::DataType> type() const override { return data_type; }
+    DataTypePtr type() const override { return data_type; }
 
     arrow::Status AppendNull() override { return arrow::Status(arrow::StatusCode::NotImplemented, __FUNCTION__); }
     arrow::Status AppendNulls(int64_t) override { return arrow::Status(arrow::StatusCode::NotImplemented, __FUNCTION__); }
@@ -125,18 +129,18 @@ public:
 
     arrow::Status FinishInternal(std::shared_ptr<arrow::ArrayData> * out) override
     {
-        auto array = *builder->Finish();
-        *out = array->data()->Copy();
-        (*out)->type = data_type;
-        // TODO: add arenas
-        return arrow::Status::OK();
+        return arrow::ArrayBuilder::FinishInternal(out);
     }
 
-    arrow::UInt64Builder & getData() { return *builder; }
+    arrow::UInt64Builder & getData() { return static_cast<arrow::UInt64Builder &>(*this); }
 
 private:
+    std::shared_ptr<arrow::Array> makeArray(arrow::OwnedArrayPtr owner) override
+    {
+        return std::make_shared<ColumnAggregateFunction>(std::make_shared<arrow::ArrayData>(data_type, std::move(owner)));
+    }
+
     std::shared_ptr<DataTypeAggregateFunction> data_type;
-    std::shared_ptr<arrow::UInt64Builder> builder;
 };
 
 }
