@@ -9,6 +9,9 @@
 #include <common/types.h>
 #include <common/unaligned.h>
 
+#include <bit>
+#include <concepts>
+#include <limits>
 #include <type_traits>
 
 namespace AH
@@ -89,6 +92,26 @@ inline typename std::enable_if<(sizeof(T) > sizeof(UInt64)), UInt64>::type intHa
     }
 
     return updated_value;
+}
+
+template <std::floating_point T>
+requires (sizeof(T) <= sizeof(UInt64))
+inline UInt64 intHashCRC32(T x, UInt64 updated_value)
+{
+    static_assert(std::numeric_limits<T>::is_iec559);
+
+    // In IEEE 754, the only two floating point numbers that compare equal are 0.0 and -0.0.
+    // See std::hash<float>.
+    if (x == static_cast<T>(0.0))
+        return intHashCRC32(0, updated_value);
+
+    UInt64 repr;
+    if constexpr (sizeof(T) == sizeof(UInt32))
+        repr = std::bit_cast<UInt32>(x);
+    else
+        repr = std::bit_cast<UInt64>(x);
+
+    return intHashCRC32(repr, updated_value);
 }
 
 
