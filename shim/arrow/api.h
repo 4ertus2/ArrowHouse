@@ -158,6 +158,7 @@ enum Type
     DURATION = 15,
     DECIMAL = 16,
     EXTENSION = 17,
+    BOOL = 18,
 };
 
 /// Map a shim type id to the nanoarrow storage type used for appending.
@@ -181,6 +182,9 @@ inline enum ArrowType narrowStorageType(Type id)
         case TIMESTAMP: return NANOARROW_TYPE_TIMESTAMP;
         case DURATION: return NANOARROW_TYPE_DURATION;
         case DECIMAL: return NANOARROW_TYPE_DECIMAL128;
+        // ArrowHouse's shim stores booleans as bytes so the generic numeric
+        // builders/appenders can be reused; this is enough for filters.
+        case BOOL: return NANOARROW_TYPE_UINT8;
         default: return NANOARROW_TYPE_UNINITIALIZED;
     }
 }
@@ -206,6 +210,8 @@ inline int bit_width(Type id)
         case TIMESTAMP:
         case DURATION:
             return 64;
+        case BOOL:
+            return 8;
         case DECIMAL:
             return 128;
         default:
@@ -229,6 +235,7 @@ inline bool is_primitive(Type id)
         case DOUBLE:
         case TIMESTAMP:
         case DURATION:
+        case BOOL:
             return true;
         default:
             return false;
@@ -315,6 +322,15 @@ class DurationType final : public FixedWidthType<Type::DURATION, int64_t>
 {
 };
 
+/// Boolean values are stored as bytes by the nanoarrow shim (see
+/// narrowStorageType). This keeps BooleanBuilder/BooleanArray compatible with
+/// the numeric appender while matching the Arrow API names used by ArrowHouse.
+class BooleanType final : public FixedWidthType<Type::BOOL, uint8_t>
+{
+public:
+    std::string ToString() const override { return "bool"; }
+};
+
 class StringType final : public DataType
 {
 public:
@@ -397,6 +413,7 @@ inline std::shared_ptr<DataType> uint8() { return std::make_shared<UInt8Type>();
 inline std::shared_ptr<DataType> uint16() { return std::make_shared<UInt16Type>(); }
 inline std::shared_ptr<DataType> uint32() { return std::make_shared<UInt32Type>(); }
 inline std::shared_ptr<DataType> uint64() { return std::make_shared<UInt64Type>(); }
+inline std::shared_ptr<DataType> boolean() { return std::make_shared<BooleanType>(); }
 inline std::shared_ptr<DataType> float32() { return std::make_shared<FloatType>(); }
 inline std::shared_ptr<DataType> float64() { return std::make_shared<DoubleType>(); }
 inline std::shared_ptr<DataType> binary() { return std::make_shared<BinaryType>(); }
@@ -609,6 +626,8 @@ public:
 
     bool IsNull(int64_t i) const { return !IsValid(i); }
 
+    bool MayHaveNulls() const { return null_count() != 0; }
+
     int64_t null_count() const
     {
         if (!owner_)
@@ -619,8 +638,10 @@ public:
         /// Compute on demand (nanoarrow may leave -1 when it was not computed).
         count = 0;
         auto * bitmap = null_bitmap_data();
+        if (!bitmap)
+            return 0;
         for (int64_t i = 0; i < length(); ++i)
-            if (!bitmap || !((bitmap[i / 8] >> (i % 8)) & 1))
+            if (!((bitmap[i / 8] >> (i % 8)) & 1))
                 ++count;
         return count;
     }
@@ -745,6 +766,8 @@ public:
 private:
     const value_type * values_ = nullptr;
 };
+
+using BooleanArray = NumericArray<BooleanType>;
 
 class TimestampArray final : public NumericArray<TimestampType>
 {
@@ -1072,6 +1095,7 @@ using UInt8Builder = TypedNumericBuilder<UInt8Type>;
 using UInt16Builder = TypedNumericBuilder<UInt16Type>;
 using UInt32Builder = TypedNumericBuilder<UInt32Type>;
 using UInt64Builder = TypedNumericBuilder<UInt64Type>;
+using BooleanBuilder = TypedNumericBuilder<BooleanType>;
 using FloatBuilder = TypedNumericBuilder<FloatType>;
 using DoubleBuilder = TypedNumericBuilder<DoubleType>;
 
@@ -1389,7 +1413,7 @@ private:
 };
 
 /// Scalar for string/binary/fixed-size-binary/decimal payloads (raw bytes).
-class StringLikeScalar final : public Scalar
+class StringLikeScalar : public Scalar
 {
 public:
     StringLikeScalar(std::string value_bytes, DataTypePtr scalar_type)
@@ -1402,6 +1426,24 @@ public:
 private:
     DataTypePtr type_;
 };
+
+class StringScalar final : public StringLikeScalar
+{
+public:
+    explicit StringScalar(std::string value) : StringLikeScalar(std::move(value), arrow::utf8()) {}
+};
+
+using BooleanScalar = NumericScalar<BooleanType>;
+using Int8Scalar = NumericScalar<Int8Type>;
+using Int16Scalar = NumericScalar<Int16Type>;
+using Int32Scalar = NumericScalar<Int32Type>;
+using Int64Scalar = NumericScalar<Int64Type>;
+using UInt8Scalar = NumericScalar<UInt8Type>;
+using UInt16Scalar = NumericScalar<UInt16Type>;
+using UInt32Scalar = NumericScalar<UInt32Type>;
+using UInt64Scalar = NumericScalar<UInt64Type>;
+using FloatScalar = NumericScalar<FloatType>;
+using DoubleScalar = NumericScalar<DoubleType>;
 
 inline Result<Datum> Array::GetScalar(int64_t i) const
 {
@@ -1421,6 +1463,7 @@ inline Result<Datum> Array::GetScalar(int64_t i) const
 
     switch (type_->id())
     {
+        case Type::BOOL: return numeric_case(static_cast<BooleanType *>(nullptr));
         case Type::INT8: return numeric_case(static_cast<Int8Type *>(nullptr));
         case Type::INT16: return numeric_case(static_cast<Int16Type *>(nullptr));
         case Type::INT32: return numeric_case(static_cast<Int32Type *>(nullptr));
@@ -1477,6 +1520,7 @@ inline Result<ArrayPtr> MakeArrayFromScalar(const Scalar & scalar, int64_t num_r
 
     switch (type->id())
     {
+        case Type::BOOL: return numeric_case(static_cast<BooleanType *>(nullptr));
         case Type::INT8: return numeric_case(static_cast<Int8Type *>(nullptr));
         case Type::INT16: return numeric_case(static_cast<Int16Type *>(nullptr));
         case Type::INT32: return numeric_case(static_cast<Int32Type *>(nullptr));
@@ -1620,6 +1664,8 @@ inline Result<ArrayPtr> MakeArrayOfNull(const DataTypePtr & type, int64_t num_ro
                 {
                     switch (type_->id())
                     {
+                        case Type::BOOL:
+                            return std::make_shared<NumericArray<BooleanType>>(type_, std::move(owner));
                         case Type::INT8:
                             return std::make_shared<NumericArray<Int8Type>>(type_, std::move(owner));
                         case Type::INT16:
@@ -1667,6 +1713,7 @@ inline ArrayPtr MakeTypedArray(const DataTypePtr & type, OwnedArrayPtr owner)
 
     switch (type->id())
     {
+        case Type::BOOL: return std::make_shared<BooleanArray>(type, std::move(owner));
         case Type::INT8: return std::make_shared<Int8Array>(type, std::move(owner));
         case Type::INT16: return std::make_shared<Int16Array>(type, std::move(owner));
         case Type::INT32: return std::make_shared<Int32Array>(type, std::move(owner));

@@ -82,28 +82,42 @@ inline bool insertNumber(MutableColumn & column, T value)
 template <typename T>
 inline bool insertSameSizeNumber(MutableColumn & column, T value)
 {
-    if constexpr (std::is_same_v<T, UInt8>)
-        return assert_same_size_cast<MutableColumnUInt8 &>(column).Append(value).ok();
-    else if constexpr (std::is_same_v<T, UInt16>)
-        return assert_same_size_cast<MutableColumnUInt16 &>(column).Append(value).ok();
-    else if constexpr (std::is_same_v<T, UInt32>)
-        return assert_same_size_cast<MutableColumnUInt32 &>(column).Append(value).ok();
-    else if constexpr (std::is_same_v<T, UInt64>)
-        return assert_same_size_cast<MutableColumnUInt64 &>(column).Append(value).ok();
-    else if constexpr (std::is_same_v<T, Int8>)
-        return assert_same_size_cast<MutableColumnInt8 &>(column).Append(value).ok();
-    else if constexpr (std::is_same_v<T, Int16>)
-        return assert_same_size_cast<MutableColumnInt16 &>(column).Append(value).ok();
-    else if constexpr (std::is_same_v<T, Int32>)
-        return assert_same_size_cast<MutableColumnInt32 &>(column).Append(value).ok();
-    else if constexpr (std::is_same_v<T, Int64>)
-        return assert_same_size_cast<MutableColumnInt64 &>(column).Append(value).ok();
-    else if constexpr (std::is_same_v<T, float>)
-        return assert_same_size_cast<MutableColumnFloat32 &>(column).Append(value).ok();
-    else if constexpr (std::is_same_v<T, double>)
-        return assert_same_size_cast<MutableColumnFloat64 &>(column).Append(value).ok();
+    /// The hash table stores keys as unsigned bit patterns while the result
+    /// column keeps its original (possibly signed) type. Dispatch on the
+    /// destination type so that, for example, UInt16(0xffff) becomes Int16(-1)
+    /// instead of being rejected as out of range by the signed builder.
+    if (!column.type())
+        throw Exception("unexpected type");
 
-    throw Exception("unexpected type");
+    switch (column.type()->id())
+    {
+        case arrow::Type::UINT8:
+            return static_cast<MutableColumnUInt8 &>(column).Append(static_cast<UInt8>(value)).ok();
+        case arrow::Type::UINT16:
+            return static_cast<MutableColumnUInt16 &>(column).Append(static_cast<UInt16>(value)).ok();
+        case arrow::Type::UINT32:
+            return static_cast<MutableColumnUInt32 &>(column).Append(static_cast<UInt32>(value)).ok();
+        case arrow::Type::UINT64:
+            return static_cast<MutableColumnUInt64 &>(column).Append(static_cast<UInt64>(value)).ok();
+        case arrow::Type::INT8:
+            return static_cast<MutableColumnInt8 &>(column).Append(static_cast<Int8>(value)).ok();
+        case arrow::Type::INT16:
+            return static_cast<MutableColumnInt16 &>(column).Append(static_cast<Int16>(value)).ok();
+        case arrow::Type::INT32:
+            return static_cast<MutableColumnInt32 &>(column).Append(static_cast<Int32>(value)).ok();
+        case arrow::Type::INT64:
+            return static_cast<MutableColumnInt64 &>(column).Append(static_cast<Int64>(value)).ok();
+        case arrow::Type::FLOAT:
+            return static_cast<MutableColumnFloat32 &>(column).Append(static_cast<float>(value)).ok();
+        case arrow::Type::DOUBLE:
+            return static_cast<MutableColumnFloat64 &>(column).Append(static_cast<double>(value)).ok();
+        case arrow::Type::TIMESTAMP:
+            return static_cast<MutableColumnTimestamp &>(column).Append(static_cast<Int64>(value)).ok();
+        case arrow::Type::DURATION:
+            return static_cast<MutableColumnDuration &>(column).Append(static_cast<Int64>(value)).ok();
+        default:
+            throw Exception("unexpected type");
+    }
 }
 
 inline bool insertTimestamp(MutableColumn & column, Int64 value)

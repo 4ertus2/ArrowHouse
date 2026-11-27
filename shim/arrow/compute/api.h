@@ -154,5 +154,21 @@ inline FunctionRegistry * GetFunctionRegistry()
     return &registry;
 }
 
+/// Minimal equivalent of arrow::compute::CallFunction: resolve the function by
+/// name in the global registry and invoke its Execute() implementation. The
+/// execution context is accepted for API compatibility; ArrowHouse's shim
+/// functions do not need a per-context allocator or registry.
+inline Result<Datum> CallFunction(
+    const std::string & name,
+    const std::vector<Datum> & args,
+    const FunctionOptions * options = nullptr,
+    ExecContext * ctx = nullptr)
+{
+    auto function = GetFunctionRegistry()->GetFunction(name);
+    if (!function.ok())
+        return function.status();
+    return (*function)->Execute(args, options, ctx);
+}
+
 } // namespace compute
 } // namespace arrow

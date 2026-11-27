@@ -45,6 +45,8 @@ struct AggregateFunctionSumData
     {
         ptr += start;
         size_t count = end - start;
+        if (count == 0)
+            return;
         const auto * end_ptr = ptr + count;
 
         if constexpr (std::is_floating_point_v<T>)
@@ -77,6 +79,7 @@ struct AggregateFunctionSumData
             ++ptr;
         }
         Impl::add(sum, local_sum);
+        has_value = true;
     }
 
     /// Vectorized version
@@ -189,7 +192,10 @@ struct AggregateFunctionSumData
         while (ptr < end_ptr)
         {
             if (arrow::bit_util::GetBit(condition_map, start))
+            {
                 Impl::add(sum, *ptr);
+                has_value = true;
+            }
             ++ptr;
             ++start;
         }
@@ -201,7 +207,13 @@ struct AggregateFunctionSumData
         return addManyConditionalImpl<Value>(ptr, cond_map, start, end);
     }
 #endif
-    void NO_SANITIZE_UNDEFINED merge(const AggregateFunctionSumData & rhs) { Impl::add(sum, rhs.sum); }
+    void NO_SANITIZE_UNDEFINED merge(const AggregateFunctionSumData & rhs)
+    {
+        if (!rhs.has_value)
+            return;
+        Impl::add(sum, rhs.sum);
+        has_value = true;
+    }
 
     T get() const { return sum; }
 };

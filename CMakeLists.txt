@@ -45,6 +45,7 @@ add_library(
   Agg STATIC
   AggregateFunctions/IAggregateFunction.cpp
   Aggregator.cpp
+  SsaProgram.cpp
 
   # used in Common/Allocator
   base/common/mremap.cpp
