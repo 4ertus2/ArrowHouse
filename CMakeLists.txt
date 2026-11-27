@@ -26,7 +26,7 @@ if (NOT GTest_FOUND)
   set(GTEST_INCLUDE_DIRS ${ArrowHouse_SOURCE_DIR}/contrib/googletest/googletest/include)
 endif()
 
-set(CMAKE_BUILD_RPATH "${CMAKE_BUILD_RPATH};${ArrowHouse_SOURCE_DIR}/contrib/arrow/lib")
+set(CMAKE_BUILD_RPATH "${CMAKE_BUILD_RPATH};${ArrowHouse_SOURCE_DIR}/contrib/arrow-runtime/lib")
 
 # The project shim and the vendored low-level Arrow runtime both define
 # arrow::* symbols with incompatible layouts. Keep those definitions local to

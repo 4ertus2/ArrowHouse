@@ -41,6 +41,9 @@ endif ()
 add_subdirectory(nanoarrow EXCLUDE_FROM_ALL)
 add_library(ch_contrib::nanoarrow ALIAS nanoarrow_static)
 
-# Arrow's low-level Parquet runtime is vendored as binaries plus headers; the
-# bridge sources are not part of the main Arrow build.
-add_subdirectory(arrow)
+# Arrow sources come from the contrib/arrow submodule; only the generated
+# headers and binary runtime needed by ParquetRaw are kept in this repository.
+if (NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/arrow/cpp/src/parquet/column_reader.h")
+    message(FATAL_ERROR "contrib/arrow is missing; run git submodule update --init")
+endif ()
+add_subdirectory(arrow-runtime)

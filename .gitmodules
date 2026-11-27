@@ -4,3 +4,6 @@
 [submodule "contrib/nanoarrow"]
 	path = contrib/nanoarrow
 	url = https://github.com/apache/arrow-nanoarrow.git
+[submodule "contrib/arrow"]
+	path = contrib/arrow
+	url = https://github.com/ClickHouse/arrow
