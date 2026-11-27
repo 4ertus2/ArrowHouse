@@ -30,7 +30,13 @@ function(add_contrib cmake_folder)
     add_subdirectory (${cmake_folder})
 endfunction()
 
-add_contrib (wyhash-cmake wyhash)
 add_contrib (cityhash102)
-add_contrib (xxHash-cmake xxHash)
 add_contrib (googletest-cmake googletest)
+
+# nanoarrow is required: build only its static common library from the
+# submodule, without IPC/device/testing extras.
+if (NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/nanoarrow/CMakeLists.txt")
+    message(FATAL_ERROR "contrib/nanoarrow is missing; run git submodule update --init")
+endif ()
+add_subdirectory(nanoarrow EXCLUDE_FROM_ALL)
+add_library(ch_contrib::nanoarrow ALIAS nanoarrow_static)

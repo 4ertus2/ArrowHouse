@@ -18,10 +18,9 @@ set(MUTED_ERRORS "-Wno-error=redundant-move -Wno-error=deprecated-declarations -
 set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -pipe -fno-omit-frame-pointer ${PEDANTIC} ${IGNORES}")
 set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -pipe -fno-omit-frame-pointer ${PEDANTIC} ${MUTED_ERRORS} ${IGNORES}")
 
-# nanoarrow replaces Arrow C++ in this build; it is installed in $HOME/local.
-list(APPEND CMAKE_PREFIX_PATH $ENV{HOME}/local)
-find_package(nanoarrow REQUIRED)
-message(STATUS "nanoarrow package found (target: nanoarrow::nanoarrow)")
+# nanoarrow replaces Arrow C++ in this build. It is a required submodule, so
+# do not depend on a host-installed copy.
+set(NANOARROW_DEBUG_EXTRA_WARNINGS OFF CACHE BOOL "" FORCE)
 
 if (NOT GTest_FOUND)
   set(GTEST_INCLUDE_DIRS ${ArrowHouse_SOURCE_DIR}/contrib/googletest/googletest/include)
@@ -29,7 +28,8 @@ endif()
 
 include_directories(
   ${ArrowHouse_SOURCE_DIR}/shim   # before everything else: <arrow/api.h> resolves to the nanoarrow shim
-  $ENV{HOME}/local/include        # nanoarrow headers (system include dir of the local install)
+  ${ArrowHouse_SOURCE_DIR}/contrib/nanoarrow/src
+  ${CMAKE_BINARY_DIR}/contrib/nanoarrow/src  # generated nanoarrow/nanoarrow_config.h
   ${GTEST_INCLUDE_DIRS}
   ${ArrowHouse_SOURCE_DIR}
   ${ArrowHouse_SOURCE_DIR}/base
@@ -54,10 +54,12 @@ add_library(arrowhouse INTERFACE)
 target_link_libraries(arrowhouse INTERFACE
   Agg Columns DataStreams Common
   ch_contrib::cityhash
-  nanoarrow::nanoarrow
+  ch_contrib::nanoarrow
 )
 target_include_directories(arrowhouse SYSTEM INTERFACE
   ${ArrowHouse_SOURCE_DIR}/shim
+  ${ArrowHouse_SOURCE_DIR}/contrib/nanoarrow/src
+  ${CMAKE_BINARY_DIR}/contrib/nanoarrow/src
   ${ArrowHouse_SOURCE_DIR}
   ${ArrowHouse_SOURCE_DIR}/base
 )
