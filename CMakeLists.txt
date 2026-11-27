@@ -26,6 +26,14 @@ if (NOT GTest_FOUND)
   set(GTEST_INCLUDE_DIRS ${ArrowHouse_SOURCE_DIR}/contrib/googletest/googletest/include)
 endif()
 
+set(CMAKE_BUILD_RPATH "${CMAKE_BUILD_RPATH};${ArrowHouse_SOURCE_DIR}/contrib/arrow/lib")
+
+# The project shim and the vendored low-level Arrow runtime both define
+# arrow::* symbols with incompatible layouts. Keep those definitions local to
+# each binary so the two ABIs cannot interpose on each other.
+set(CMAKE_CXX_VISIBILITY_PRESET hidden)
+set(CMAKE_VISIBILITY_INLINES_HIDDEN YES)
+
 include_directories(
   ${ArrowHouse_SOURCE_DIR}/shim   # before everything else: <arrow/api.h> resolves to the nanoarrow shim
   ${ArrowHouse_SOURCE_DIR}/contrib/nanoarrow/src
@@ -76,3 +84,11 @@ add_test(NAME composite_key COMMAND ut_composite_key)
 add_executable(ut_ssa_program tests/ut_ssa_program.cpp)
 target_link_libraries(ut_ssa_program arrowhouse ch_contrib::gtest)
 add_test(NAME ssa_program COMMAND ut_ssa_program)
+
+add_executable(ut_parquet_shim tests/ut_parquet_shim.cpp)
+target_link_libraries(ut_parquet_shim arrowhouse ch_contrib::gtest)
+add_test(NAME parquet_shim COMMAND ut_parquet_shim)
+
+add_executable(ut_parquet_parallel tests/ut_parquet_parallel.cpp)
+target_link_libraries(ut_parquet_parallel arrowhouse ch_contrib::gtest)
+add_test(NAME parquet_parallel COMMAND ut_parquet_parallel)

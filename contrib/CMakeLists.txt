@@ -40,3 +40,7 @@ if (NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/nanoarrow/CMakeLists.txt")
 endif ()
 add_subdirectory(nanoarrow EXCLUDE_FROM_ALL)
 add_library(ch_contrib::nanoarrow ALIAS nanoarrow_static)
+
+# Arrow's low-level Parquet runtime is vendored as binaries plus headers; the
+# bridge sources are not part of the main Arrow build.
+add_subdirectory(arrow)
