@@ -1,10 +1,16 @@
 #pragma once
 
-#include "arrow/api.h"
-#include "arrow/compute/api.h"
-#include "arrow/compute/api_aggregate.h"
+#include <cstdint>
+#include <exception>
+#include <memory>
+#include <string>
+#include <vector>
 
-namespace AHY
+#include <arrow/api.h>
+#include <arrow/compute/api.h>
+#include <arrow_clickhouse_types.h>
+
+namespace AH
 {
 
 enum class EOperation
@@ -50,11 +56,6 @@ enum class EOperation
     Modulo,
     Abs,
     Negate,
-#if 0
-    Gcd,
-    Lcm,
-    ModuloOrZero,
-#endif
     AddNotNull,
     SubtractNotNull,
     MultiplyNotNull,
@@ -65,34 +66,11 @@ enum class EOperation
     MatchLike,
     StartsWith,
     EndsWith,
-#if 0
-    // math
-    Acosh,
-    Atanh,
-    Cbrt,
-    Cosh,
-    E,
-    Erf,
-    Erfc,
-    Exp,
-    Exp2,
-    Exp10,
-    Hypot,
-    Lgamma,
-    Pi,
-    Sinh,
-    Sqrt,
-    Tgamma,
-#endif
-    // round
+    //
     Floor,
     Ceil,
     Trunc,
     Round,
-#if 0
-    RoundBankers,
-    RoundToExp2,
-#endif
 };
 
 enum class EAggregate
@@ -103,23 +81,24 @@ enum class EAggregate
     Min = 3,
     Max = 4,
     Sum = 5,
-    //Avg = 6,
 };
 
 const char * getFunctionName(EOperation op);
 const char * getFunctionName(EAggregate op);
 const char * getHouseFunctionName(EAggregate op);
+
 inline const char * getHouseGroupByName()
 {
     return "ch.group_by";
 }
+
 EOperation validateOperation(EOperation op, uint32_t argsSize);
 
 class Assign
 {
 public:
     Assign(const std::string & name_, EOperation op, std::vector<std::string> && args)
-        : name(name_), operation(validateOperation(op, args.size())), arguments(std::move(args)), funcOpts(nullptr)
+        : name(name_), operation(validateOperation(op, static_cast<uint32_t>(args.size()))), arguments(std::move(args))
     {
     }
 
@@ -128,52 +107,47 @@ public:
         EOperation op,
         std::vector<std::string> && args,
         std::shared_ptr<arrow::compute::FunctionOptions> funcOpts)
-        : name(name_), operation(validateOperation(op, args.size())), arguments(std::move(args)), funcOpts(funcOpts)
+        : name(name_)
+        , operation(validateOperation(op, static_cast<uint32_t>(args.size())))
+        , arguments(std::move(args))
+        , funcOpts(std::move(funcOpts))
     {
     }
 
     explicit Assign(const std::string & name_, bool value)
-        : name(name_), operation(EOperation::Constant), constant(std::make_shared<arrow::BooleanScalar>(value)), funcOpts(nullptr)
+        : name(name_), operation(EOperation::Constant), constant(std::make_shared<arrow::BooleanScalar>(value))
     {
     }
-
     explicit Assign(const std::string & name_, int32_t value)
-        : name(name_), operation(EOperation::Constant), constant(std::make_shared<arrow::Int32Scalar>(value)), funcOpts(nullptr)
+        : name(name_), operation(EOperation::Constant), constant(std::make_shared<arrow::Int32Scalar>(value))
     {
     }
-
     explicit Assign(const std::string & name_, uint32_t value)
-        : name(name_), operation(EOperation::Constant), constant(std::make_shared<arrow::UInt32Scalar>(value)), funcOpts(nullptr)
+        : name(name_), operation(EOperation::Constant), constant(std::make_shared<arrow::UInt32Scalar>(value))
     {
     }
-
     explicit Assign(const std::string & name_, int64_t value)
-        : name(name_), operation(EOperation::Constant), constant(std::make_shared<arrow::Int64Scalar>(value)), funcOpts(nullptr)
+        : name(name_), operation(EOperation::Constant), constant(std::make_shared<arrow::Int64Scalar>(value))
     {
     }
-
     explicit Assign(const std::string & name_, uint64_t value)
-        : name(name_), operation(EOperation::Constant), constant(std::make_shared<arrow::UInt64Scalar>(value)), funcOpts(nullptr)
+        : name(name_), operation(EOperation::Constant), constant(std::make_shared<arrow::UInt64Scalar>(value))
     {
     }
-
     explicit Assign(const std::string & name_, float value)
-        : name(name_), operation(EOperation::Constant), constant(std::make_shared<arrow::FloatScalar>(value)), funcOpts(nullptr)
+        : name(name_), operation(EOperation::Constant), constant(std::make_shared<arrow::FloatScalar>(value))
     {
     }
-
     explicit Assign(const std::string & name_, double value)
-        : name(name_), operation(EOperation::Constant), constant(std::make_shared<arrow::DoubleScalar>(value)), funcOpts(nullptr)
+        : name(name_), operation(EOperation::Constant), constant(std::make_shared<arrow::DoubleScalar>(value))
     {
     }
-
     explicit Assign(const std::string & name_, const std::string & value)
-        : name(name_), operation(EOperation::Constant), constant(std::make_shared<arrow::StringScalar>(value)), funcOpts(nullptr)
+        : name(name_), operation(EOperation::Constant), constant(std::make_shared<arrow::StringScalar>(value))
     {
     }
-
     Assign(const std::string & name_, const std::shared_ptr<arrow::Scalar> & value)
-        : name(name_), operation(EOperation::Constant), constant(value), funcOpts(nullptr)
+        : name(name_), operation(EOperation::Constant), constant(value)
     {
     }
 
@@ -198,14 +172,11 @@ class AggregateAssign
 public:
     AggregateAssign(const std::string & name_, EAggregate op = EAggregate::Unspecified) : name(name_), operation(op)
     {
-        if (op != EAggregate::Count)
-            op = EAggregate::Unspecified;
     }
 
-    AggregateAssign(const std::string & name, EAggregate op, std::string && arg) : name(name), operation(op), arguments({std::move(arg)})
+    AggregateAssign(const std::string & name_, EAggregate op, std::string && arg)
+        : name(name_), operation(op), arguments({std::move(arg)})
     {
-        if (arguments.empty())
-            op = EAggregate::Unspecified;
     }
 
     bool IsOk() const { return operation != EAggregate::Unspecified; }
@@ -219,46 +190,43 @@ private:
     std::string name;
     EAggregate operation{EAggregate::Unspecified};
     std::vector<std::string> arguments;
-    arrow::compute::ScalarAggregateOptions scalarOpts; // TODO: make correct options
+    arrow::compute::ScalarAggregateOptions scalarOpts;
 };
 
-/// Group of commands that finishes with projection. Steps add locality for columns definition.
-///
-/// In step we have non-decreasing count of columns (line to line) till projection. So columns are either source
-/// for the step either defined in this step.
-/// It's also possible to use several filters in step. They would be applyed after assignes, just before projection.
-/// "Filter (a > 0 AND b <= 42)" is logically equal to "Filret a > 0; Filter b <= 42"
-/// Step combines (f1 AND f2 AND ... AND fn) into one filter and applies it once. You have to split filters in different
-/// steps if you want to run them separately. I.e. if you expect that f1 is fast and leads to a small row-set.
-/// Then when we place all assignes before filters they have the same row count. It's possible to run them in parallel.
+/// Group of commands that finishes with projection. Steps add locality for
+/// columns: a column is either an input of the step or defined earlier in the
+/// same step. Filters from one step are combined into a single pass.
 struct ProgramStep
 {
     std::vector<Assign> assignes;
-    std::vector<std::string> filters; // List of filter columns. Implicit "Filter by (f1 AND f2 AND .. AND fn)"
+    std::vector<std::string> filters;
     std::vector<AggregateAssign> groupBy;
-    std::vector<std::string> groupByKeys; // TODO: it's possible to use them without GROUP BY for DISTINCT
-    std::vector<std::string> projection; // Step's result columns (remove others)
+    std::vector<std::string> groupByKeys;
+    std::vector<std::string> projection;
 
     struct DatumBatch
     {
-        std::shared_ptr<arrow::Schema> Schema;
+        Header Schema;
         std::vector<arrow::Datum> Datums;
-        int64_t Rows{};
+        int64_t Rows = 0;
 
         arrow::Status AddColumn(const std::string & name, arrow::Datum && column);
         arrow::Result<arrow::Datum> GetColumnByName(const std::string & name) const;
-        std::shared_ptr<arrow::RecordBatch> ToRecordBatch() const;
-        static std::shared_ptr<ProgramStep::DatumBatch> FromRecordBatch(std::shared_ptr<arrow::RecordBatch> & batch);
+        Block ToRecordBatch() const;
+        static std::shared_ptr<DatumBatch> FromRecordBatch(const Block & batch);
     };
 
-    bool empty() const { return assignes.empty() && filters.empty() && projection.empty() && groupBy.empty() && groupByKeys.empty(); }
+    bool empty() const
+    {
+        return assignes.empty() && filters.empty() && projection.empty() && groupBy.empty() && groupByKeys.empty();
+    }
 
-    arrow::Status apply(std::shared_ptr<arrow::RecordBatch> & batch, arrow::compute::ExecContext * ctx) const;
+    arrow::Status apply(Block & batch, arrow::compute::ExecContext * ctx = nullptr) const;
 
     arrow::Status applyAssignes(DatumBatch & batch, arrow::compute::ExecContext * ctx) const;
     arrow::Status applyAggregates(DatumBatch & batch, arrow::compute::ExecContext * ctx) const;
     arrow::Status applyFilters(DatumBatch & batch) const;
-    arrow::Status applyProjection(std::shared_ptr<arrow::RecordBatch> & batch) const;
+    arrow::Status applyProjection(Block & batch) const;
     arrow::Status applyProjection(DatumBatch & batch) const;
 };
 
@@ -267,13 +235,13 @@ struct Program
     std::vector<std::shared_ptr<ProgramStep>> steps;
 
     Program() = default;
-    Program(std::vector<std::shared_ptr<ProgramStep>> && steps_) : steps(std::move(steps_)) { }
+    explicit Program(std::vector<std::shared_ptr<ProgramStep>> && steps_) : steps(std::move(steps_)) {}
 
-    arrow::Status applyTo(std::shared_ptr<arrow::RecordBatch> & batch, arrow::compute::ExecContext * ctx) const
+    arrow::Status applyTo(Block & batch, arrow::compute::ExecContext * ctx = nullptr) const
     {
         try
         {
-            for (auto & step : steps)
+            for (const auto & step : steps)
             {
                 auto status = step->apply(batch, ctx);
                 if (!status.ok())
@@ -288,8 +256,7 @@ struct Program
     }
 };
 
-inline arrow::Status
-applyProgram(std::shared_ptr<arrow::RecordBatch> & batch, const Program & program, arrow::compute::ExecContext * ctx = nullptr)
+inline arrow::Status applyProgram(Block & batch, const Program & program, arrow::compute::ExecContext * ctx = nullptr)
 {
     return program.applyTo(batch, ctx);
 }

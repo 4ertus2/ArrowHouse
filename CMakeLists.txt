@@ -68,3 +68,11 @@ target_include_directories(arrowhouse SYSTEM INTERFACE
 add_executable(ut_aggregator tests/ut_aggregator.cpp)
 target_link_libraries(ut_aggregator arrowhouse ch_contrib::gtest)
 add_test(NAME aggregator COMMAND ut_aggregator)
+
+add_executable(ut_composite_key tests/ut_composite_key.cpp)
+target_link_libraries(ut_composite_key arrowhouse ch_contrib::gtest)
+add_test(NAME composite_key COMMAND ut_composite_key)
+
+add_executable(ut_ssa_program tests/ut_ssa_program.cpp)
+target_link_libraries(ut_ssa_program arrowhouse ch_contrib::gtest)
+add_test(NAME ssa_program COMMAND ut_ssa_program)

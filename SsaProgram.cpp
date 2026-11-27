@@ -1,52 +1,189 @@
 #include <algorithm>
 #include <cstdint>
 #include <memory>
-#include <unordered_map>
+#include <string>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 #include <Common/projection.h>
-#include <YdbModes/SsaProgram.h>
-#include <YdbModes/helpers.h>
+#include <SsaProgram.h>
 
 #include <AggregateFunctions/IAggregateFunction.h>
 
-#include "arrow/api.h"
-#include "arrow/compute/api.h"
+#include <arrow/api.h>
+#include <arrow/compute/api.h>
 
 namespace
 {
 
-std::shared_ptr<arrow::BooleanArray> MakeFilter(const std::vector<bool> & bits)
+arrow::DataTypePtr DatumType(const arrow::Datum & datum)
 {
-    arrow::BooleanBuilder builder;
-    auto res = builder.Resize(bits.size());
-    //Y_VERIFY_OK(res);
-    res = builder.AppendValues(bits);
-    //Y_VERIFY_OK(res);
-
-    std::shared_ptr<arrow::BooleanArray> out;
-    res = builder.Finish(&out);
-    //Y_VERIFY_OK(res);
-    return out;
+    if (datum.is_scalar())
+        return datum.scalar() ? datum.scalar()->type() : nullptr;
+    if (datum.is_array())
+    {
+        auto array = datum.make_array();
+        return array ? array->type() : nullptr;
+    }
+    return nullptr;
 }
 
-std::vector<bool> CombineFilters(std::vector<bool> && f1, std::vector<bool> && f2)
+int64_t DatumLength(const arrow::Datum & datum)
 {
-    if (f1.empty())
-        return f2;
-    else if (f2.empty())
-        return f1;
+    if (datum.is_scalar())
+        return 1;
+    if (datum.is_array() && datum.mutable_array())
+        return datum.mutable_array()->length;
+    return -1;
+}
 
-    //Y_VERIFY(f1.size() == f2.size());
-    for (size_t i = 0; i < f1.size(); ++i)
-        f1[i] = f1[i] && f2[i];
-    return f1;
+std::vector<bool> CombineFilters(std::vector<bool> && lhs, std::vector<bool> && rhs)
+{
+    if (lhs.empty())
+        return rhs;
+    if (rhs.empty())
+        return lhs;
+    if (lhs.size() != rhs.size())
+        return {};
+
+    for (size_t i = 0; i < lhs.size(); ++i)
+        lhs[i] = lhs[i] && rhs[i];
+    return lhs;
+}
+
+template <typename Builder, typename Getter>
+arrow::Result<arrow::ArrayPtr> FilterWithBuilder(
+    const arrow::ArrayPtr & column,
+    const std::vector<bool> & bits,
+    Getter && getValue)
+{
+    Builder builder;
+    for (size_t i = 0; i < bits.size(); ++i)
+    {
+        if (!bits[i])
+            continue;
+        if (column->IsNull(static_cast<int64_t>(i)))
+        {
+            auto status = builder.AppendNull();
+            if (!status.ok())
+                return status;
+        }
+        else
+        {
+            auto status = builder.Append(getValue(static_cast<int64_t>(i)));
+            if (!status.ok())
+                return status;
+        }
+    }
+    return builder.Finish();
+}
+
+template <typename Builder, typename Getter>
+arrow::Result<arrow::ArrayPtr> FilterWithTypedBuilder(
+    const arrow::DataTypePtr & type,
+    const arrow::ArrayPtr & column,
+    const std::vector<bool> & bits,
+    Getter && getValue)
+{
+    Builder builder(type);
+    for (size_t i = 0; i < bits.size(); ++i)
+    {
+        if (!bits[i])
+            continue;
+        if (column->IsNull(static_cast<int64_t>(i)))
+        {
+            auto status = builder.AppendNull();
+            if (!status.ok())
+                return status;
+        }
+        else
+        {
+            auto status = builder.Append(getValue(static_cast<int64_t>(i)));
+            if (!status.ok())
+                return status;
+        }
+    }
+    return builder.Finish();
+}
+
+/// Small in-tree replacement for arrow::compute::Filter: the nanoarrow shim
+/// deliberately does not ship compute kernels, but SSA steps still need to
+/// filter boolean columns.
+arrow::Result<arrow::ArrayPtr> FilterArray(const arrow::ArrayPtr & column, const std::vector<bool> & bits)
+{
+    if (!column)
+        return arrow::Status::Invalid("FilterArray: null column");
+    if (static_cast<size_t>(column->length()) != bits.size())
+        return arrow::Status::Invalid("FilterArray: filter length does not match column");
+
+#define AH_FILTER_NUMERIC(TYPE, ARRAY_TYPE, BUILDER_TYPE)                                                      \
+    case arrow::Type::TYPE:                                                                                    \
+    {                                                                                                          \
+        const auto & typed = static_cast<const arrow::ARRAY_TYPE &>(*column);                                  \
+        return FilterWithBuilder<arrow::BUILDER_TYPE>(column, bits, [&](int64_t i) { return typed.Value(i); }); \
+    }
+
+    switch (column->type()->id())
+    {
+        AH_FILTER_NUMERIC(BOOL, BooleanArray, BooleanBuilder)
+        AH_FILTER_NUMERIC(INT8, Int8Array, Int8Builder)
+        AH_FILTER_NUMERIC(UINT8, UInt8Array, UInt8Builder)
+        AH_FILTER_NUMERIC(INT16, Int16Array, Int16Builder)
+        AH_FILTER_NUMERIC(UINT16, UInt16Array, UInt16Builder)
+        AH_FILTER_NUMERIC(INT32, Int32Array, Int32Builder)
+        AH_FILTER_NUMERIC(UINT32, UInt32Array, UInt32Builder)
+        AH_FILTER_NUMERIC(INT64, Int64Array, Int64Builder)
+        AH_FILTER_NUMERIC(UINT64, UInt64Array, UInt64Builder)
+        AH_FILTER_NUMERIC(FLOAT, FloatArray, FloatBuilder)
+        AH_FILTER_NUMERIC(DOUBLE, DoubleArray, DoubleBuilder)
+
+        case arrow::Type::TIMESTAMP:
+        {
+            const auto & typed = static_cast<const arrow::TimestampArray &>(*column);
+            return FilterWithTypedBuilder<arrow::TimestampBuilder>(
+                column->type(), column, bits, [&](int64_t i) { return typed.Value(i); });
+        }
+        case arrow::Type::DURATION:
+        {
+            const auto & typed = static_cast<const arrow::DurationArray &>(*column);
+            return FilterWithTypedBuilder<arrow::DurationBuilder>(
+                column->type(), column, bits, [&](int64_t i) { return typed.Value(i); });
+        }
+        case arrow::Type::STRING:
+        {
+            const auto & typed = static_cast<const arrow::StringArray &>(*column);
+            return FilterWithBuilder<arrow::StringBuilder>(
+                column, bits, [&](int64_t i) { return typed.GetView(i); });
+        }
+        case arrow::Type::BINARY:
+        {
+            const auto & typed = static_cast<const arrow::BinaryArray &>(*column);
+            return FilterWithBuilder<arrow::BinaryBuilder>(
+                column, bits, [&](int64_t i) { return typed.GetView(i); });
+        }
+        case arrow::Type::FIXED_SIZE_BINARY:
+        {
+            const auto & typed = static_cast<const arrow::FixedSizeBinaryArray &>(*column);
+            return FilterWithTypedBuilder<arrow::FixedSizeBinaryTypedBuilder>(
+                column->type(), column, bits, [&](int64_t i) { return typed.GetView(i); });
+        }
+        case arrow::Type::DECIMAL:
+        {
+            const auto & typed = static_cast<const arrow::DecimalArray &>(*column);
+            return FilterWithTypedBuilder<arrow::DecimalTypedBuilder>(
+                column->type(), column, bits, [&](int64_t i) { return typed.GetView(i); });
+        }
+        default:
+            return arrow::Status::NotImplemented("FilterArray for type " + column->type()->ToString());
+    }
+
+#undef AH_FILTER_NUMERIC
 }
 
 }
 
-namespace AHY
+namespace AH
 {
 
 const char * getFunctionName(EOperation op)
@@ -105,20 +242,12 @@ const char * getFunctionName(EOperation op)
             return "multiply";
         case EOperation::Divide:
             return "divide";
+        case EOperation::Modulo:
+            return "modulo";
         case EOperation::Abs:
             return "abs";
         case EOperation::Negate:
             return "negate";
-#if 0
-        case EOperation::Modulo:
-            return "modulo";
-        case EOperation::Gcd:
-            return "gcd";
-        case EOperation::Lcm:
-            return "lcm";
-        case EOperation::ModuloOrZero:
-            return "modOrZero";
-#endif
         case EOperation::AddNotNull:
             return "add_checked";
         case EOperation::SubtractNotNull:
@@ -138,40 +267,7 @@ const char * getFunctionName(EOperation op)
             return "starts_with";
         case EOperation::EndsWith:
             return "ends_with";
-#if 0
-        case EOperation::Acosh:
-            return "acosh";
-        case EOperation::Atanh:
-            return "atanh";
-        case EOperation::Cbrt:
-            return "cbrt";
-        case EOperation::Cosh:
-            return "cosh";
-        case EOperation::E:
-            return "e";
-        case EOperation::Erf:
-            return "erf";
-        case EOperation::Erfc:
-            return "erfc";
-        case EOperation::Exp:
-            return "exp";
-        case EOperation::Exp2:
-            return "exp2";
-        case EOperation::Exp10:
-            return "exp10";
-        case EOperation::Hypot:
-            return "hypot";
-        case EOperation::Lgamma:
-            return "lgamma";
-        case EOperation::Pi:
-            return "pi";
-        case EOperation::Sinh:
-            return "sinh";
-        case EOperation::Sqrt:
-            return "sqrt";
-        case EOperation::Tgamma:
-            return "tgamma";
-#endif
+
         case EOperation::Floor:
             return "floor";
         case EOperation::Ceil:
@@ -180,14 +276,6 @@ const char * getFunctionName(EOperation op)
             return "trunc";
         case EOperation::Round:
             return "round";
-#if 0
-        case EOperation::RoundBankers:
-            return "roundBankers";
-        case EOperation::RoundToExp2:
-            return "roundToExp2";
-#endif
-
-            // TODO: "is_in", "index_in"
 
         default:
             break;
@@ -212,19 +300,12 @@ EOperation validateOperation(EOperation op, uint32_t argsSize)
         case EOperation::Subtract:
         case EOperation::Multiply:
         case EOperation::Divide:
+        case EOperation::Modulo:
         case EOperation::AddNotNull:
         case EOperation::SubtractNotNull:
         case EOperation::MultiplyNotNull:
         case EOperation::DivideNotNull:
-#if 0
-        case EOperation::Modulo:
-        case EOperation::ModuloOrZero:
-        case EOperation::Gcd:
-        case EOperation::Lcm:
-#endif
-            if (argsSize == 2)
-                return op;
-            break;
+            return argsSize == 2 ? op : EOperation::Unspecified;
 
         case EOperation::CastBoolean:
         case EOperation::CastInt8:
@@ -251,40 +332,17 @@ EOperation validateOperation(EOperation op, uint32_t argsSize)
         case EOperation::EndsWith:
         case EOperation::MatchSubstring:
         case EOperation::MatchLike:
-            if (argsSize == 1)
-                return op;
-            break;
-#if 0
-        case EOperation::Acosh:
-        case EOperation::Atanh:
-        case EOperation::Cbrt:
-        case EOperation::Cosh:
-        case EOperation::E:
-        case EOperation::Erf:
-        case EOperation::Erfc:
-        case EOperation::Exp:
-        case EOperation::Exp2:
-        case EOperation::Exp10:
-        case EOperation::Hypot:
-        case EOperation::Lgamma:
-        case EOperation::Pi:
-        case EOperation::Sinh:
-        case EOperation::Sqrt:
-        case EOperation::Tgamma:
-#endif
+            return argsSize == 1 ? op : EOperation::Unspecified;
+
         case EOperation::Floor:
         case EOperation::Ceil:
         case EOperation::Trunc:
         case EOperation::Round:
-#if 0
-        case EOperation::RoundBankers:
-        case EOperation::RoundToExp2:
-#endif
-            return op; // TODO: check
+            return op;
+
         default:
-            break;
+            return EOperation::Unspecified;
     }
-    return EOperation::Unspecified;
 }
 
 const char * getFunctionName(EAggregate op)
@@ -294,15 +352,10 @@ const char * getFunctionName(EAggregate op)
         case EAggregate::Count:
             return "count";
         case EAggregate::Min:
-            return "min_max";
         case EAggregate::Max:
             return "min_max";
         case EAggregate::Sum:
             return "sum";
-#if 0 // TODO
-        case EAggregate::Avg:
-            return "mean";
-#endif
         default:
             break;
     }
@@ -323,10 +376,6 @@ const char * getHouseFunctionName(EAggregate op)
             return "ch.max";
         case EAggregate::Sum:
             return "ch.sum";
-#if 0 // TODO
-        case EAggregate::Avg:
-            return "ch.avg";
-#endif
         default:
             break;
     }
@@ -336,30 +385,25 @@ const char * getHouseFunctionName(EAggregate op)
 namespace
 {
 
-AH::AggFunctionId GetHouseFunction(EAggregate op)
+AggFunctionId GetHouseFunction(EAggregate op)
 {
     switch (op)
     {
         case EAggregate::Some:
-            return AH::AggFunctionId::AGG_ANY;
+            return AggFunctionId::AGG_ANY;
         case EAggregate::Count:
-            return AH::AggFunctionId::AGG_COUNT;
+            return AggFunctionId::AGG_COUNT;
         case EAggregate::Min:
-            return AH::AggFunctionId::AGG_MIN;
+            return AggFunctionId::AGG_MIN;
         case EAggregate::Max:
-            return AH::AggFunctionId::AGG_MAX;
+            return AggFunctionId::AGG_MAX;
         case EAggregate::Sum:
-            return AH::AggFunctionId::AGG_SUM;
-#if 0 // TODO
-        case EAggregate::Avg:
-            return AH::AggFunctionId::AGG_AVG;
-#endif
+            return AggFunctionId::AGG_SUM;
         default:
             break;
     }
-    return AH::AggFunctionId::AGG_UNSPECIFIED;
+    return AggFunctionId::AGG_UNSPECIFIED;
 }
-
 
 template <bool houseFunction, typename TOpId, typename TOptions>
 arrow::Result<arrow::Datum> CallFunctionById(
@@ -371,119 +415,136 @@ arrow::Result<arrow::Datum> CallFunctionById(
 {
     std::vector<arrow::Datum> arguments;
     arguments.reserve(args.size());
-
-    for (auto & colName : args)
+    for (const auto & columnName : args)
     {
-        auto column = batch.GetColumnByName(colName);
+        auto column = batch.GetColumnByName(columnName);
         if (!column.ok())
             return column.status();
         arguments.push_back(*column);
     }
-    std::string funcName;
-    if constexpr (houseFunction)
-        funcName = getHouseFunctionName(funcId);
-    else
-        funcName = getFunctionName(funcId);
 
-    if (ctx && ctx->func_registry()->GetFunction(funcName).ok())
-        return arrow::compute::CallFunction(funcName, arguments, funcOpts, ctx);
-    return arrow::compute::CallFunction(funcName, arguments, funcOpts);
+    const char * name = nullptr;
+    if constexpr (houseFunction)
+        name = getHouseFunctionName(funcId);
+    else
+        name = getFunctionName(funcId);
+    return arrow::compute::CallFunction(name, arguments, funcOpts, ctx);
 }
 
-arrow::Result<arrow::Datum>
-CallFunctionByAssign(const Assign & assign, const ProgramStep::DatumBatch & batch, arrow::compute::ExecContext * ctx)
+arrow::Result<arrow::Datum> CallFunctionByAssign(
+    const Assign & assign,
+    const ProgramStep::DatumBatch & batch,
+    arrow::compute::ExecContext * ctx)
 {
     return CallFunctionById<false>(assign.GetOperation(), assign.GetArguments(), assign.GetFunctionOptions(), batch, ctx);
 }
 
-arrow::Result<arrow::Datum>
-CallFunctionByAssign(const AggregateAssign & assign, const ProgramStep::DatumBatch & batch, arrow::compute::ExecContext * ctx)
+arrow::Result<arrow::Datum> CallFunctionByAssign(
+    const AggregateAssign & assign,
+    const ProgramStep::DatumBatch & batch,
+    arrow::compute::ExecContext * ctx)
 {
     return CallFunctionById<false>(assign.GetOperation(), assign.GetArguments(), &assign.GetAggregateOptions(), batch, ctx);
 }
 
-arrow::Result<arrow::Datum>
-CallHouseFunctionByAssign(const AggregateAssign & assign, ProgramStep::DatumBatch & batch, arrow::compute::ExecContext * ctx)
+arrow::Result<arrow::Datum> CallHouseFunctionByAssign(
+    const AggregateAssign & assign,
+    const ProgramStep::DatumBatch & batch,
+    arrow::compute::ExecContext * ctx)
 {
     return CallFunctionById<true>(assign.GetOperation(), assign.GetArguments(), &assign.GetAggregateOptions(), batch, ctx);
 }
 
-AH::GroupByOptions::Assign GetGroupByAssign(const AggregateAssign & assign)
+GroupByOptions::Assign GetGroupByAssign(const AggregateAssign & assign)
 {
-    AH::GroupByOptions::Assign descr;
+    GroupByOptions::Assign descr;
     descr.function = GetHouseFunction(assign.GetOperation());
     descr.result_column = assign.GetName();
-    descr.arguments.reserve(assign.GetArguments().size());
-
-    for (auto & colName : assign.GetArguments())
-        descr.arguments.push_back(colName);
+    descr.arguments = assign.GetArguments();
     return descr;
 }
 
 }
 
-
 arrow::Status ProgramStep::DatumBatch::AddColumn(const std::string & name, arrow::Datum && column)
 {
-    if (Schema->GetFieldIndex(name) != -1)
+    if (!Schema || Schema->GetFieldIndex(name) != -1)
         return arrow::Status::Invalid("Trying to add duplicate column '" + name + "'");
 
-    auto field = arrow::field(name, column.type());
-    if (!field || !field->type()->Equals(column.type()))
-        return arrow::Status::Invalid("Cannot create field.");
-    if (!column.is_scalar() && column.length() != Rows)
-        return arrow::Status::Invalid("Wrong column length.");
+    auto type = DatumType(column);
+    if (!type)
+        return arrow::Status::Invalid("Column '" + name + "' has no type");
+    if (!column.is_scalar() && DatumLength(column) != Rows)
+        return arrow::Status::Invalid("Wrong column length for '" + name + "'");
 
-    Schema = *Schema->AddField(Schema->num_fields(), field);
-    Datums.emplace_back(column);
+    auto fields = Schema->fields();
+    fields.emplace_back(std::make_shared<arrow::Field>(name, type));
+    Schema = std::make_shared<arrow::Schema>(std::move(fields));
+    Datums.emplace_back(std::move(column));
     return arrow::Status::OK();
 }
 
 arrow::Result<arrow::Datum> ProgramStep::DatumBatch::GetColumnByName(const std::string & name) const
 {
-    auto i = Schema->GetFieldIndex(name);
-    if (i < 0)
-        return arrow::Status::Invalid("Not found column '" + name + "' or duplicate");
-    return Datums[i];
+    if (!Schema)
+        return arrow::Status::Invalid("DatumBatch has no schema");
+    int pos = Schema->GetFieldIndex(name);
+    if (pos < 0)
+        return arrow::Status::Invalid("Not found column '" + name + "'");
+    return Datums[static_cast<size_t>(pos)];
 }
 
-std::shared_ptr<arrow::RecordBatch> ProgramStep::DatumBatch::ToRecordBatch() const
+Block ProgramStep::DatumBatch::ToRecordBatch() const
 {
-    std::vector<std::shared_ptr<arrow::Array>> columns;
+    arrow::ArrayVector columns;
     columns.reserve(Datums.size());
-    for (auto col : Datums)
+    for (const auto & datum : Datums)
     {
-        if (col.is_scalar())
+        if (datum.is_scalar())
         {
-            columns.push_back(*arrow::MakeArrayFromScalar(*col.scalar(), Rows));
-        }
-        else if (col.is_array())
-        {
-            if (col.length() == -1)
+            auto array = arrow::MakeArrayFromScalar(*datum.scalar(), Rows);
+            if (!array.ok())
                 return {};
-            columns.push_back(col.make_array());
+            columns.push_back(*array);
+        }
+        else if (datum.is_array())
+        {
+            auto array = datum.make_array();
+            if (!array || array->length() != Rows)
+                return {};
+            columns.push_back(std::move(array));
+        }
+        else
+        {
+            return {};
         }
     }
-    return arrow::RecordBatch::Make(Schema, Rows, columns);
+    return arrow::RecordBatch::Make(Schema, Rows, std::move(columns));
 }
 
-std::shared_ptr<ProgramStep::DatumBatch> ProgramStep::DatumBatch::FromRecordBatch(std::shared_ptr<arrow::RecordBatch> & batch)
+std::shared_ptr<ProgramStep::DatumBatch> ProgramStep::DatumBatch::FromRecordBatch(const Block & batch)
 {
+    if (!batch || !batch->schema())
+        return nullptr;
+
     std::vector<arrow::Datum> datums;
-    datums.reserve(batch->num_columns());
+    datums.reserve(static_cast<size_t>(batch->num_columns()));
     for (int64_t i = 0; i < batch->num_columns(); ++i)
-        datums.push_back(arrow::Datum(batch->column(i)));
+        datums.emplace_back(batch->column(i));
+
     return std::make_shared<ProgramStep::DatumBatch>(ProgramStep::DatumBatch{
-        .Schema = std::make_shared<arrow::Schema>(*batch->schema()), .Datums = std::move(datums), .Rows = batch->num_rows()});
+        .Schema = std::make_shared<arrow::Schema>(*batch->schema()),
+        .Datums = std::move(datums),
+        .Rows = batch->num_rows(),
+    });
 }
 
-
-arrow::Status ProgramStep::applyAssignes(ProgramStep::DatumBatch & batch, arrow::compute::ExecContext * ctx) const
+arrow::Status ProgramStep::applyAssignes(DatumBatch & batch, arrow::compute::ExecContext * ctx) const
 {
     if (assignes.empty())
         return arrow::Status::OK();
-    batch.Datums.reserve(batch.Datums.size() + assignes.size());
-    for (auto & assign : assignes)
+
+    for (const auto & assign : assignes)
     {
         if (batch.GetColumnByName(assign.GetName()).ok())
             return arrow::Status::Invalid("Assign to existing column '" + assign.GetName() + "'.");
@@ -500,11 +561,11 @@ arrow::Status ProgramStep::applyAssignes(ProgramStep::DatumBatch & batch, arrow:
                 return funcResult.status();
             column = *funcResult;
         }
+
         auto status = batch.AddColumn(assign.GetName(), std::move(column));
         if (!status.ok())
             return status;
     }
-    //return batch->Validate();
     return arrow::Status::OK();
 }
 
@@ -513,7 +574,7 @@ arrow::Status ProgramStep::applyAggregates(DatumBatch & batch, arrow::compute::E
     if (groupBy.empty())
         return arrow::Status::OK();
 
-    uint32_t numResultColumns = groupBy.size() + groupByKeys.size();
+    const uint32_t numResultColumns = static_cast<uint32_t>(groupBy.size() + groupByKeys.size());
     DatumBatch res;
     res.Datums.reserve(numResultColumns);
 
@@ -522,7 +583,7 @@ arrow::Status ProgramStep::applyAggregates(DatumBatch & batch, arrow::compute::E
 
     if (groupByKeys.empty())
     {
-        for (auto & assign : groupBy)
+        for (const auto & assign : groupBy)
         {
             auto funcResult = CallFunctionByAssign(assign, batch, ctx);
             if (!funcResult.ok())
@@ -533,81 +594,65 @@ arrow::Status ProgramStep::applyAggregates(DatumBatch & batch, arrow::compute::E
                 funcResult = houseResult;
             }
 
-            res.Datums.push_back(*funcResult);
-            auto & column = res.Datums.back();
-            if (!column.is_scalar())
+            if (!funcResult->is_scalar())
                 return arrow::Status::Invalid("Aggregate result is not a scalar.");
 
-            if (column.scalar()->type->id() == arrow::Type::STRUCT)
-            {
-                auto op = assign.GetOperation();
-                if (op == EAggregate::Min)
-                {
-                    const auto & minMax = column.scalar_as<arrow::StructScalar>();
-                    column = minMax.value[0];
-                }
-                else if (op == EAggregate::Max)
-                {
-                    const auto & minMax = column.scalar_as<arrow::StructScalar>();
-                    column = minMax.value[1];
-                }
-                else
-                {
-                    return arrow::Status::Invalid("Unexpected struct result for aggregate function.");
-                }
-            }
-
-            if (!column.type())
+            auto type = DatumType(*funcResult);
+            if (!type)
                 return arrow::Status::Invalid("Aggregate result has no type.");
-            fields.emplace_back(std::make_shared<arrow::Field>(assign.GetName(), column.type()));
-        }
 
+            res.Datums.push_back(*funcResult);
+            fields.emplace_back(std::make_shared<arrow::Field>(assign.GetName(), type));
+        }
         res.Rows = 1;
     }
     else
     {
-        AH::GroupByOptions funcOpts;
+        GroupByOptions funcOpts;
         funcOpts.schema = batch.Schema;
         funcOpts.assigns.reserve(numResultColumns);
         funcOpts.has_nullable_key = false;
 
-        for (auto & assign : groupBy)
-            funcOpts.assigns.emplace_back(GetGroupByAssign(assign));
+        for (const auto & assign : groupBy)
+            funcOpts.assigns.push_back(GetGroupByAssign(assign));
 
-        for (auto & key : groupByKeys)
+        for (const auto & key : groupByKeys)
         {
-            funcOpts.assigns.emplace_back(AH::GroupByOptions::Assign{.result_column = key});
+            funcOpts.assigns.push_back(GroupByOptions::Assign{
+                .function = AggFunctionId::AGG_UNSPECIFIED,
+                .result_column = key,
+                .arguments = {},
+            });
 
             if (!funcOpts.has_nullable_key)
             {
-                auto res = batch.GetColumnByName(key);
-                if (!res.ok())
-                    return arrow::Status::Invalid("No such key for GROUP BY.");
-                if (!(*res).is_array())
-                    return arrow::Status::Invalid("Unexpected GROUP BY key type.");
-
-                funcOpts.has_nullable_key = (*res).array()->MayHaveNulls();
+                auto column = batch.GetColumnByName(key);
+                if (!column.ok() || !column->is_array())
+                    return arrow::Status::Invalid("No suitable key for GROUP BY: '" + key + "'");
+                auto array = column->make_array();
+                funcOpts.has_nullable_key = array && array->MayHaveNulls();
             }
         }
 
         auto gbRes = arrow::compute::CallFunction(getHouseGroupByName(), batch.Datums, &funcOpts, ctx);
         if (!gbRes.ok())
             return gbRes.status();
-        auto gbBatch = (*gbRes).record_batch();
+        auto gbBatch = gbRes->record_batch();
+        if (!gbBatch)
+            return arrow::Status::Invalid("GROUP BY returned no record batch");
 
-        for (auto & assign : funcOpts.assigns)
+        for (const auto & assign : funcOpts.assigns)
         {
             auto column = gbBatch->GetColumnByName(assign.result_column);
             if (!column)
-                return arrow::Status::Invalid("No expected column in GROUP BY result.");
+                return arrow::Status::Invalid("No expected column in GROUP BY result: '" + assign.result_column + "'");
             fields.emplace_back(std::make_shared<arrow::Field>(assign.result_column, column->type()));
             res.Datums.push_back(column);
         }
-
         res.Rows = gbBatch->num_rows();
     }
 
-    res.Schema = std::make_shared<arrow::Schema>(fields);
+    res.Schema = std::make_shared<arrow::Schema>(std::move(fields));
     batch = std::move(res);
     return arrow::Status::OK();
 }
@@ -616,64 +661,52 @@ arrow::Status ProgramStep::applyFilters(DatumBatch & batch) const
 {
     if (filters.empty())
         return arrow::Status::OK();
-    std::vector<std::vector<bool>> filter_vecs;
-    filter_vecs.reserve(filters.size());
-    for (auto & colName : filters)
-    {
-        auto column = batch.GetColumnByName(colName);
-        if (!column.ok())
-            return column.status();
-        if (!column->is_array() || column->type() != arrow::boolean())
-            return arrow::Status::Invalid("Column '" + colName + "' is not a boolean array.");
-
-        auto boolColumn = std::static_pointer_cast<arrow::BooleanArray>(column->make_array());
-        filter_vecs.push_back(std::vector<bool>(boolColumn->length()));
-        auto & bits = filter_vecs.back();
-        for (size_t i = 0; i < bits.size(); ++i)
-            bits[i] = boolColumn->Value(i);
-    }
 
     std::vector<bool> bits;
-    for (auto & f : filter_vecs)
-        bits = CombineFilters(std::move(bits), std::move(f));
-
-    if (bits.size())
+    for (const auto & columnName : filters)
     {
-        auto filter = MakeFilter(bits);
+        auto column = batch.GetColumnByName(columnName);
+        if (!column.ok())
+            return column.status();
+        auto type = DatumType(*column);
+        if (!column->is_array() || !type || type->id() != arrow::Type::BOOL)
+            return arrow::Status::Invalid("Column '" + columnName + "' is not a boolean array.");
 
-        std::unordered_set<std::string_view> neededColumns;
-        bool allColumns = projection.empty() && groupBy.empty();
-        if (!allColumns)
-        {
-            for (auto & aggregate : groupBy)
-                for (auto & arg : aggregate.GetArguments())
-                    neededColumns.insert(arg);
-            for (auto & key : groupByKeys)
-                neededColumns.insert(key);
-            for (auto & str : projection)
-                neededColumns.insert(str);
-        }
-
-        for (int64_t i = 0; i < batch.Schema->num_fields(); ++i)
-        {
-            bool needed = (allColumns || neededColumns.contains(batch.Schema->field(i)->name()));
-            if (batch.Datums[i].is_array() && needed)
-            {
-                auto res = arrow::compute::Filter(batch.Datums[i].make_array(), filter);
-                if (!res.ok())
-                    return res.status();
-                if ((*res).kind() != batch.Datums[i].kind())
-                    return arrow::Status::Invalid("Unexpected filter result.");
-
-                batch.Datums[i] = *res;
-            }
-        }
-
-        int newRows = 0;
-        for (int64_t i = 0; i < filter->length(); ++i)
-            newRows += filter->Value(i);
-        batch.Rows = newRows;
+        auto boolColumn = std::static_pointer_cast<arrow::BooleanArray>(column->make_array());
+        std::vector<bool> next(static_cast<size_t>(boolColumn->length()));
+        for (size_t i = 0; i < next.size(); ++i)
+            next[i] = boolColumn->Value(static_cast<int64_t>(i)) != 0;
+        if (!bits.empty() && bits.size() != next.size())
+            return arrow::Status::Invalid("Inconsistent filter lengths");
+        bits = CombineFilters(std::move(bits), std::move(next));
     }
+
+    std::unordered_set<std::string> neededColumns;
+    bool allColumns = projection.empty() && groupBy.empty() && groupByKeys.empty();
+    if (!allColumns)
+    {
+        for (const auto & aggregate : groupBy)
+            for (const auto & arg : aggregate.GetArguments())
+                neededColumns.insert(arg);
+        for (const auto & key : groupByKeys)
+            neededColumns.insert(key);
+        for (const auto & column : projection)
+            neededColumns.insert(column);
+    }
+
+    for (int64_t i = 0; i < batch.Schema->num_fields(); ++i)
+    {
+        bool needed = allColumns || neededColumns.contains(batch.Schema->field(i)->name());
+        if (!needed || !batch.Datums[static_cast<size_t>(i)].is_array())
+            continue;
+
+        auto filtered = FilterArray(batch.Datums[static_cast<size_t>(i)].make_array(), bits);
+        if (!filtered.ok())
+            return filtered.status();
+        batch.Datums[static_cast<size_t>(i)] = *filtered;
+    }
+
+    batch.Rows = static_cast<int64_t>(std::count(bits.begin(), bits.end(), true));
     return arrow::Status::OK();
 }
 
@@ -681,62 +714,67 @@ arrow::Status ProgramStep::applyProjection(DatumBatch & batch) const
 {
     if (projection.empty())
         return arrow::Status::OK();
-    std::vector<std::shared_ptr<arrow::Field>> newFields;
-    std::vector<arrow::Datum> newDatums;
-    for (size_t i = 0; i < projection.size(); ++i)
+
+    arrow::FieldVector fields;
+    std::vector<arrow::Datum> datums;
+    fields.reserve(projection.size());
+    datums.reserve(projection.size());
+    for (const auto & columnName : projection)
     {
-        int schemaFieldIndex = batch.Schema->GetFieldIndex(projection[i]);
-        if (schemaFieldIndex == -1)
-            return arrow::Status::Invalid("Could not find column " + projection[i] + " in record batch schema.");
-        newFields.push_back(batch.Schema->field(schemaFieldIndex));
-        newDatums.push_back(batch.Datums[schemaFieldIndex]);
+        int pos = batch.Schema->GetFieldIndex(columnName);
+        if (pos < 0)
+            return arrow::Status::Invalid("Could not find column " + columnName + " in record batch schema.");
+        fields.push_back(batch.Schema->field(pos));
+        datums.push_back(batch.Datums[static_cast<size_t>(pos)]);
     }
-    batch.Schema = std::make_shared<arrow::Schema>(newFields);
-    batch.Datums = std::move(newDatums);
+    batch.Schema = std::make_shared<arrow::Schema>(std::move(fields));
+    batch.Datums = std::move(datums);
     return arrow::Status::OK();
 }
 
-arrow::Status ProgramStep::applyProjection(std::shared_ptr<arrow::RecordBatch> & batch) const
+arrow::Status ProgramStep::applyProjection(Block & batch) const
 {
     if (projection.empty())
         return arrow::Status::OK();
 
-    std::vector<std::shared_ptr<arrow::Field>> fields;
-    for (auto & column : projection)
+    arrow::FieldVector fields;
+    for (const auto & columnName : projection)
     {
-        fields.push_back(batch->schema()->GetFieldByName(column));
-        if (!fields.back())
-            return arrow::Status::Invalid("Wrong projection column '" + column + "'.");
+        auto field = batch->schema()->GetFieldByName(columnName);
+        if (!field)
+            return arrow::Status::Invalid("Wrong projection column '" + columnName + "'.");
+        fields.push_back(std::move(field));
     }
-    batch = AH::projection(batch, std::make_shared<arrow::Schema>(fields), false);
+    batch = AH::projection(batch, std::make_shared<arrow::Schema>(std::move(fields)), false);
     return arrow::Status::OK();
 }
 
-arrow::Status ProgramStep::apply(std::shared_ptr<arrow::RecordBatch> & batch, arrow::compute::ExecContext * ctx) const
+arrow::Status ProgramStep::apply(Block & batch, arrow::compute::ExecContext * ctx) const
 {
-    auto rb = DatumBatch::FromRecordBatch(batch);
+    if (!batch)
+        return arrow::Status::Invalid("ProgramStep::apply: null block");
 
-    auto status = applyAssignes(*rb, ctx);
-    //Y_VERIFY_S(status.ok(), status.message());
+    auto datumBatch = DatumBatch::FromRecordBatch(batch);
+    if (!datumBatch)
+        return arrow::Status::Invalid("ProgramStep::apply: cannot convert block");
+
+    auto status = applyAssignes(*datumBatch, ctx);
     if (!status.ok())
         return status;
 
-    status = applyFilters(*rb);
-    //Y_VERIFY_S(status.ok(), status.message());
+    status = applyFilters(*datumBatch);
     if (!status.ok())
         return status;
 
-    status = applyAggregates(*rb, ctx);
-    //Y_VERIFY_S(status.ok(), status.message());
+    status = applyAggregates(*datumBatch, ctx);
     if (!status.ok())
         return status;
 
-    status = applyProjection(*rb);
-    //Y_VERIFY_S(status.ok(), status.message());
+    status = applyProjection(*datumBatch);
     if (!status.ok())
         return status;
 
-    batch = (*rb).ToRecordBatch();
+    batch = datumBatch->ToRecordBatch();
     if (!batch)
         return arrow::Status::Invalid("Failed to create program result.");
     return arrow::Status::OK();

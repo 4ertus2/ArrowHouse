@@ -3,39 +3,39 @@
 // See: https://github.com/ydb-platform/ydb
 
 #pragma once
-#include <compare>
-#include <arrow/api.h>
-#include "helpers.h"
 
-namespace AHY
+#include <compare>
+#include <cstdint>
+#include <memory>
+#include <type_traits>
+#include <utility>
+#include <vector>
+
+#include <arrow/api.h>
+#include <arrow_clickhouse_types.h>
+#include <Common/projection.h>
+
+namespace AH
 {
 
-using ArrayVec = std::vector<std::shared_ptr<arrow::Array>>;
-
-template <typename ArrayVecPtr>
+/// Comparator for a row spread over several Arrow columns.
+///
+/// The owning form owns the key columns; the raw form only borrows them, which
+/// is useful while sorting/heap-comparing a large batch without copying rows.
+template <typename ColumnsPtr>
 class TCompositeKey
 {
 public:
-    static constexpr bool is_owning = std::is_same_v<ArrayVecPtr, std::shared_ptr<ArrayVec>>;
-#if 0
-    void ShrinkToFit()
-    {
-        if (columns->front()->length() != 1)
-        {
-            auto columnsNew = std::make_shared<ArrayVec>();
-            for (auto && i : *columns)
-                columnsNew->emplace_back(AHY::CopyRecords(i, {position}));
-            columns = columnsNew;
-            position = 0;
-        }
-    }
-#endif
-    TCompositeKey(ArrayVecPtr columns, const uint64_t position) : columns(columns), position(position) { }
+    static constexpr bool is_owning = std::is_same_v<ColumnsPtr, std::shared_ptr<Columns>>;
 
-    template <typename T = ArrayVecPtr>
+    TCompositeKey(ColumnsPtr columns_, uint64_t position_) : columns(std::move(columns_)), position(position_)
+    {
+    }
+
+    template <typename T = ColumnsPtr>
     requires is_owning
-    TCompositeKey(ArrayVec && columns, const uint64_t position)
-        : columns(std::make_shared<ArrayVec>(std::move(columns))), position(position)
+    TCompositeKey(Columns && columns_, uint64_t position_)
+        : columns(std::make_shared<Columns>(std::move(columns_))), position(position_)
     {
     }
 
@@ -68,13 +68,7 @@ public:
     template <typename T>
     std::partial_ordering CompareNotNull(const TCompositeKey<T> & key) const
     {
-        for (int i = 0; i < Size(); ++i)
-        {
-            auto cmp = CompareColumnValueNotNull(i, key, i);
-            if (std::is_neq(cmp))
-                return cmp;
-        }
-        return std::partial_ordering::equivalent;
+        return ComparePartNotNull(key, Size());
     }
 
     template <typename T>
@@ -101,99 +95,90 @@ public:
         return TypedCompare<false>(Column(column), position, key.Column(keyColumn), key.position);
     }
 
-    int Size() const { return columns->size(); }
-    int GetPosition() const { return position; }
-    const arrow::Array & Column(int i) const { return *(*columns)[i]; }
-    std::shared_ptr<arrow::Array> ColumnPtr(int i) const { return (*columns)[i]; }
-    bool ColumnHasNulls(int i) const { return ColumnPtr(i)->null_bitmap_data(); }
+    int Size() const { return columns ? static_cast<int>(columns->size()) : 0; }
+    int GetPosition() const { return static_cast<int>(position); }
 
-    TCompositeKey<const ArrayVec *> ToRaw() const
+    const IColumn & Column(int i) const { return *(*columns)[static_cast<size_t>(i)]; }
+    ColumnPtr ColumnPtr(int i) const { return (*columns)[static_cast<size_t>(i)]; }
+    bool ColumnHasNulls(int i) const { return ColumnPtr(i)->MayHaveNulls(); }
+
+    TCompositeKey<const Columns *> ToRaw() const
     {
         if constexpr (is_owning)
-            return TCompositeKey<const ArrayVec *>(columns.get(), position);
+            return TCompositeKey<const Columns *>(columns.get(), position);
         else
             return *this;
     }
 
-    template <typename T = ArrayVecPtr>
+    template <typename T = ColumnsPtr>
     requires is_owning
-    std::shared_ptr<arrow::RecordBatch> RestoreBatch(const std::shared_ptr<arrow::Schema> & schema) const
+    static TCompositeKey<ColumnsPtr> FromBatch(const Block & batch, const Header & key, int row)
     {
-        return arrow::RecordBatch::Make(schema, columns[0]->length(), *columns);
+        auto keyBatch = AH::projection(batch, key, true);
+        return TCompositeKey<ColumnsPtr>(Columns(keyBatch->columns()), static_cast<uint64_t>(row));
     }
 
-    template <typename T = ArrayVecPtr>
+    template <typename T = ColumnsPtr>
     requires is_owning
-    std::shared_ptr<arrow::RecordBatch> ToBatch(const std::shared_ptr<arrow::Schema> & schema) const
+    static TCompositeKey<ColumnsPtr> FromBatch(const Block & batch, const SortDescription & sort_descr, int row)
     {
-        auto batch = RestoreBatch(schema);
-        return batch->Slice(position, 1);
+        auto keyBatch = AH::projection(batch, sort_descr, true);
+        return TCompositeKey<ColumnsPtr>(Columns(keyBatch->columns()), static_cast<uint64_t>(row));
     }
 
-    template <typename T = ArrayVecPtr>
+    template <typename T = ColumnsPtr>
     requires is_owning
-    static TCompositeKey<ArrayVecPtr>
-    FromBatch(const std::shared_ptr<arrow::RecordBatch> & batch, const std::shared_ptr<arrow::Schema> & key, int row)
+    static TCompositeKey<ColumnsPtr> FromBatch(const Block & batch, int row)
     {
-        ArrayVec columns;
-        columns.reserve(key->num_fields());
-        for (int i = 0; i < key->num_fields(); ++i)
-        {
-            auto & keyField = key->field(i);
-            auto array = batch->GetColumnByName(keyField->name());
-            columns.push_back(array);
-        }
-
-        return TCompositeKey<ArrayVecPtr>(std::move(columns), row);
+        return TCompositeKey<ColumnsPtr>(Columns(batch->columns()), static_cast<uint64_t>(row));
     }
 
-    template <typename T = ArrayVecPtr>
+    template <typename T = ColumnsPtr>
     requires is_owning
-    static TCompositeKey<ArrayVecPtr> FromBatch(const std::shared_ptr<arrow::RecordBatch> & batch, int row)
+    static TCompositeKey<ColumnsPtr> FromScalar(const std::shared_ptr<arrow::Scalar> & scalar)
     {
-        auto columns = std::make_shared<ArrayVec>(batch->columns());
-        return TCompositeKey<ArrayVecPtr>(columns, row);
+        auto result = arrow::MakeArrayFromScalar(*scalar, 1);
+        return TCompositeKey<ColumnsPtr>(Columns(1, *result), 0);
     }
 
-    static TCompositeKey<ArrayVecPtr> FromScalar(const std::shared_ptr<arrow::Scalar> & s)
+    static std::shared_ptr<arrow::Scalar> ToScalar(const TCompositeKey<ColumnsPtr> & key, int colNumber = 0)
     {
-        auto res = arrow::MakeArrayFromScalar(*s, 1);
-        return TCompositeKey<ArrayVecPtr>(std::make_shared<ArrayVec>(1, *res), 0);
-    }
-
-    static std::shared_ptr<arrow::Scalar> ToScalar(const TCompositeKey<ArrayVecPtr> & key, int colNumber = 0)
-    {
-        auto & column = key.Column(colNumber);
-        auto res = column.GetScalar(key.GetPosition());
-        return *res;
+        auto scalar = key.Column(colNumber).GetScalar(key.GetPosition());
+        if (!scalar.ok())
+            return nullptr;
+        return scalar->scalar();
     }
 
 private:
-    ArrayVecPtr columns = nullptr;
+    ColumnsPtr columns = nullptr;
     uint64_t position = 0;
 
     template <bool notNull>
-    static std::partial_ordering TypedCompare(const arrow::Array & lhs, int lpos, const arrow::Array & rhs, int rpos)
+    static std::partial_ordering TypedCompare(const IColumn & lhs, int lpos, const IColumn & rhs, int rpos)
     {
-        arrow::Type::type typeId = lhs.type_id();
-        switch (typeId)
+        if (!lhs.type() || !rhs.type() || lhs.type()->id() != rhs.type()->id())
+            throw std::runtime_error("CompositeKey: incompatible column types");
+
+        switch (lhs.type()->id())
         {
-            case arrow::Type::UINT8:
-                return CompareView<arrow::UInt8Array, notNull>(lhs, lpos, rhs, rpos);
+            case arrow::Type::BOOL:
+                return CompareView<arrow::BooleanArray, notNull>(lhs, lpos, rhs, rpos);
             case arrow::Type::INT8:
                 return CompareView<arrow::Int8Array, notNull>(lhs, lpos, rhs, rpos);
-            case arrow::Type::UINT16:
-                return CompareView<arrow::UInt16Array, notNull>(lhs, lpos, rhs, rpos);
+            case arrow::Type::UINT8:
+                return CompareView<arrow::UInt8Array, notNull>(lhs, lpos, rhs, rpos);
             case arrow::Type::INT16:
                 return CompareView<arrow::Int16Array, notNull>(lhs, lpos, rhs, rpos);
-            case arrow::Type::UINT32:
-                return CompareView<arrow::UInt32Array, notNull>(lhs, lpos, rhs, rpos);
+            case arrow::Type::UINT16:
+                return CompareView<arrow::UInt16Array, notNull>(lhs, lpos, rhs, rpos);
             case arrow::Type::INT32:
                 return CompareView<arrow::Int32Array, notNull>(lhs, lpos, rhs, rpos);
-            case arrow::Type::UINT64:
-                return CompareView<arrow::UInt64Array, notNull>(lhs, lpos, rhs, rpos);
+            case arrow::Type::UINT32:
+                return CompareView<arrow::UInt32Array, notNull>(lhs, lpos, rhs, rpos);
             case arrow::Type::INT64:
                 return CompareView<arrow::Int64Array, notNull>(lhs, lpos, rhs, rpos);
+            case arrow::Type::UINT64:
+                return CompareView<arrow::UInt64Array, notNull>(lhs, lpos, rhs, rpos);
             case arrow::Type::FLOAT:
                 return CompareView<arrow::FloatArray, notNull>(lhs, lpos, rhs, rpos);
             case arrow::Type::DOUBLE:
@@ -204,62 +189,37 @@ private:
                 return CompareView<arrow::BinaryArray, notNull>(lhs, lpos, rhs, rpos);
             case arrow::Type::FIXED_SIZE_BINARY:
                 return CompareView<arrow::FixedSizeBinaryArray, notNull>(lhs, lpos, rhs, rpos);
-            case arrow::Type::LARGE_BINARY:
-                return CompareView<arrow::LargeBinaryArray, notNull>(lhs, lpos, rhs, rpos);
-            case arrow::Type::LARGE_STRING:
-                return CompareView<arrow::LargeStringArray, notNull>(lhs, lpos, rhs, rpos);
-            case arrow::Type::DATE32:
-                return CompareView<arrow::Date32Array, notNull>(lhs, lpos, rhs, rpos);
-            case arrow::Type::DATE64:
-                return CompareView<arrow::Date64Array, notNull>(lhs, lpos, rhs, rpos);
             case arrow::Type::TIMESTAMP:
                 return CompareView<arrow::TimestampArray, notNull>(lhs, lpos, rhs, rpos);
-            case arrow::Type::TIME32:
-                return CompareView<arrow::Time32Array, notNull>(lhs, lpos, rhs, rpos);
-            case arrow::Type::TIME64:
-                return CompareView<arrow::Time64Array, notNull>(lhs, lpos, rhs, rpos);
             case arrow::Type::DURATION:
                 return CompareView<arrow::DurationArray, notNull>(lhs, lpos, rhs, rpos);
-            case arrow::Type::DECIMAL256:
-                return CompareView<arrow::Decimal256Array, notNull>(lhs, lpos, rhs, rpos);
             case arrow::Type::DECIMAL:
                 return CompareView<arrow::DecimalArray, notNull>(lhs, lpos, rhs, rpos);
-            case arrow::Type::INTERVAL_MONTHS:
-                return CompareView<arrow::MonthIntervalArray, notNull>(lhs, lpos, rhs, rpos);
-            case arrow::Type::NA:
-            case arrow::Type::BOOL:
-            case arrow::Type::HALF_FLOAT:
-            case arrow::Type::INTERVAL_DAY_TIME:
-            case arrow::Type::INTERVAL_MONTH_DAY_NANO:
-            case arrow::Type::DENSE_UNION:
-            case arrow::Type::DICTIONARY:
-            case arrow::Type::EXTENSION:
-            case arrow::Type::FIXED_SIZE_LIST:
-            case arrow::Type::LARGE_LIST:
-            case arrow::Type::LIST:
-            case arrow::Type::MAP:
-            case arrow::Type::MAX_ID:
-            case arrow::Type::SPARSE_UNION:
-            case arrow::Type::STRUCT:
-            case arrow::Type::RUN_END_ENCODED:
-            case arrow::Type::STRING_VIEW:
-            case arrow::Type::BINARY_VIEW:
-            case arrow::Type::LIST_VIEW:
-            case arrow::Type::LARGE_LIST_VIEW:
-                throw std::runtime_error("not implemented");
+            default:
+                throw std::runtime_error("CompositeKey: unsupported column type " + lhs.type()->ToString());
         }
-        return std::partial_ordering::equivalent;
     }
 
-    template <typename T, bool notNull>
-    static std::partial_ordering CompareView(const arrow::Array & lhs, int lpos, const arrow::Array & rhs, int rpos)
+    template <typename ArrayType>
+    static auto GetValue(const ArrayType & array, int64_t pos)
     {
-        auto & left = static_cast<const T &>(lhs);
-        auto & right = static_cast<const T &>(rhs);
-        if constexpr (notNull)
-            return CompareValueNotNull(left.GetView(lpos), right.GetView(rpos));
+        if constexpr (std::is_same_v<ArrayType, arrow::DecimalArray>)
+            return array.Value(pos);
+        else if constexpr (requires { array.GetView(pos); })
+            return array.GetView(pos);
         else
-            return CompareValue(left.GetView(lpos), right.GetView(rpos), left.IsNull(lpos), right.IsNull(rpos));
+            return array.Value(pos);
+    }
+
+    template <typename ArrayType, bool notNull>
+    static std::partial_ordering CompareView(const IColumn & lhs, int lpos, const IColumn & rhs, int rpos)
+    {
+        const auto & left = static_cast<const ArrayType &>(lhs);
+        const auto & right = static_cast<const ArrayType &>(rhs);
+        if constexpr (notNull)
+            return CompareValueNotNull(GetValue(left, lpos), GetValue(right, rpos));
+        else
+            return CompareValue(GetValue(left, lpos), GetValue(right, rpos), left.IsNull(lpos), right.IsNull(rpos));
     }
 
     template <typename T>
@@ -275,24 +235,20 @@ private:
     template <typename T>
     static std::partial_ordering CompareValueNotNull(const T & x, const T & y)
     {
-        if constexpr (std::is_same_v<T, std::string_view>)
+        if constexpr (std::is_floating_point_v<T>)
         {
-            size_t minSize = (x.size() < y.size()) ? x.size() : y.size();
-            int cmp = memcmp(x.data(), y.data(), minSize);
-            if (cmp < 0)
-                return std::partial_ordering::less;
-            else if (cmp > 0)
-                return std::partial_ordering::greater;
-            return CompareValueNotNull(x.size(), y.size());
+            if (x != x || y != y)
+                return std::partial_ordering::unordered;
         }
-        else
-        {
-            return x <=> y;
-        }
+        if (x < y)
+            return std::partial_ordering::less;
+        if (y < x)
+            return std::partial_ordering::greater;
+        return std::partial_ordering::equivalent;
     }
 };
 
-using CompositeKey = TCompositeKey<std::shared_ptr<ArrayVec>>;
-using RawCompositeKey = TCompositeKey<const ArrayVec *>;
+using CompositeKey = TCompositeKey<std::shared_ptr<Columns>>;
+using RawCompositeKey = TCompositeKey<const Columns *>;
 
 }
