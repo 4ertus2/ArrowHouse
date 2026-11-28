@@ -5,9 +5,9 @@
 /// functions and a handful of options structs. It lives in api::compute so it
 /// cannot collide with
 /// real Arrow's arrow::compute symbols. Its implementation is selected by
-/// CMake: compute_real.cpp calls source-built Arrow directly, while
-/// compute_nano.cpp uses the nanoarrow shim plus the neutral ComputeRaw bridge
-/// for the kernels the shim does not provide.
+/// CMake: compute_arrow.cpp calls source-built Arrow directly, while
+/// compute_nanoarrow.cpp uses the nanoarrow shim plus the NanoToArrowCompute
+/// bridge for the kernels the shim does not provide.
 #pragma once
 
 #include <arrow/api.h>

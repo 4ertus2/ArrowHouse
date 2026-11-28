@@ -1,11 +1,11 @@
 /// nanoarrow-backed compute backend.
 ///
 /// The shim does not implement scalar kernels, so only this variant goes
-/// through the neutral AH::ComputeRaw bridge to borrow the source-built real
-/// Arrow kernels. RawResult ownership is handled by RawResultGuard below.
+/// through the NanoToArrowCompute bridge to borrow source-built Arrow kernels.
+/// RawResult ownership is handled by RawResultGuard below.
 #include <api/compute_options.h>
 
-#include <ArrowBridge/compute_raw.h>
+#include <shim/arrow/compute/bridge.h>
 
 #include <arrow/type_dispatch.h>
 
@@ -21,12 +21,12 @@ namespace api::detail
 namespace
 {
 
-using AH::ComputeRaw::DatumKind;
-using AH::ComputeRaw::OptionsKind;
-using AH::ComputeRaw::RawDatum;
-using AH::ComputeRaw::RawOptions;
-using AH::ComputeRaw::RawResult;
-using AH::ComputeRaw::RawScalar;
+using NanoToArrowCompute::DatumKind;
+using NanoToArrowCompute::OptionsKind;
+using NanoToArrowCompute::RawDatum;
+using NanoToArrowCompute::RawOptions;
+using NanoToArrowCompute::RawResult;
+using NanoToArrowCompute::RawScalar;
 
 using namespace arrow;
 
@@ -37,7 +37,7 @@ class RawResultGuard
 {
 public:
     RawResultGuard() = default;
-    ~RawResultGuard() { AH::ComputeRaw::freeResult(&raw_); }
+    ~RawResultGuard() { NanoToArrowCompute::FreeResult(&raw_); }
 
     RawResultGuard(const RawResultGuard &) = delete;
     RawResultGuard & operator=(const RawResultGuard &) = delete;
@@ -284,7 +284,7 @@ arrow::Result<arrow::Datum> executeScalar(
         return status;
 
     RawResultGuard guard;
-    if (AH::ComputeRaw::call(
+    if (NanoToArrowCompute::CallFunction(
             name.c_str(), raw_args.data(), raw_args.size(), &raw_options, guard.get())
         != 0)
     {

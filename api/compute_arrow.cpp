@@ -1,4 +1,4 @@
-/// Real Arrow compute backend.
+/// Arrow C++ compute backend.
 ///
 /// This variant uses real Arrow Datum and kernels directly. It is compiled
 /// only when AH_USE_NANOARROW=OFF, so it never shares a translation unit with

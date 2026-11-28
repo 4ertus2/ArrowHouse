@@ -1,9 +1,9 @@
-#include <ArrowBridge/compute_raw.h>
+#include <shim/arrow/compute/bridge.h>
 
 // This translation unit is compiled with the real Arrow include directories
 // placed before the project paths, so these headers resolve to the source-built
-// Arrow runtime rather than the nanoarrow shim. It is the only place in the
-// build that executes arrow::compute kernels.
+// Arrow runtime rather than the nanoarrow shim. This is the nano variant's
+// real-Arrow compute kernel backend.
 #include <arrow/api.h>
 #include <arrow/c/bridge.h>
 #include <arrow/compute/api.h>
@@ -22,12 +22,12 @@
 namespace
 {
 
-using AH::ComputeRaw::DatumKind;
-using AH::ComputeRaw::OptionsKind;
-using AH::ComputeRaw::RawDatum;
-using AH::ComputeRaw::RawOptions;
-using AH::ComputeRaw::RawResult;
-using AH::ComputeRaw::RawScalar;
+using NanoToArrowCompute::DatumKind;
+using NanoToArrowCompute::OptionsKind;
+using NanoToArrowCompute::RawDatum;
+using NanoToArrowCompute::RawOptions;
+using NanoToArrowCompute::RawResult;
+using NanoToArrowCompute::RawScalar;
 
 std::once_flag init_once;
 
@@ -97,7 +97,7 @@ arrow::Result<std::shared_ptr<arrow::Scalar>> importScalar(const RawScalar & sca
     {
         auto type = arrowType(scalar.type_id);
         if (!type)
-            return arrow::Status::NotImplemented("Unsupported ComputeRaw null scalar type ", scalar.type_id);
+            return arrow::Status::NotImplemented("Unsupported NanoToArrowCompute null scalar type ", scalar.type_id);
         return arrow::MakeNullScalar(type);
     }
 
@@ -116,7 +116,7 @@ arrow::Result<std::shared_ptr<arrow::Scalar>> importScalar(const RawScalar & sca
         case arrow::Type::DOUBLE: return numericScalar<arrow::DoubleScalar, double>(scalar.bytes);
         case arrow::Type::STRING: return std::make_shared<arrow::StringScalar>(scalar.bytes);
         case arrow::Type::BINARY: return std::make_shared<arrow::BinaryScalar>(scalar.bytes);
-        default: return arrow::Status::NotImplemented("Unsupported ComputeRaw scalar type ", scalar.type_id);
+        default: return arrow::Status::NotImplemented("Unsupported NanoToArrowCompute scalar type ", scalar.type_id);
     }
 }
 
@@ -130,7 +130,7 @@ arrow::Result<std::shared_ptr<arrow::Array>> copyArray(const RawDatum & datum)
 {
     auto * array = reinterpret_cast<const ArrowArray *>(datum.array);
     if (!array)
-        return arrow::Status::Invalid("ComputeRaw: null array");
+        return arrow::Status::Invalid("NanoToArrowCompute: null array");
 
     const int64_t length = array->length;
     const int64_t offset = array->offset;
@@ -148,7 +148,7 @@ arrow::Result<std::shared_ptr<arrow::Array>> copyArray(const RawDatum & datum)
         arrow::BUILDER_TYPE builder;                                                                       \
         ARROW_RETURN_NOT_OK(builder.Reserve(length));                                                      \
         if (array->n_buffers < 2)                                                                          \
-            return arrow::Status::Invalid("ComputeRaw: missing values buffer");                           \
+            return arrow::Status::Invalid("NanoToArrowCompute: missing values buffer");                           \
         auto * values = reinterpret_cast<const VALUE_TYPE *>(array->buffers[1]);                           \
         for (int64_t i = 0; i < length; ++i)                                                               \
         {                                                                                                  \
@@ -180,7 +180,7 @@ arrow::Result<std::shared_ptr<arrow::Array>> copyArray(const RawDatum & datum)
             arrow::Int64Builder builder;
             ARROW_RETURN_NOT_OK(builder.Reserve(length));
             if (array->n_buffers < 2)
-                return arrow::Status::Invalid("ComputeRaw: missing values buffer");
+                return arrow::Status::Invalid("NanoToArrowCompute: missing values buffer");
             auto * values = reinterpret_cast<const int64_t *>(array->buffers[1]);
             for (int64_t i = 0; i < length; ++i)
             {
@@ -195,7 +195,7 @@ arrow::Result<std::shared_ptr<arrow::Array>> copyArray(const RawDatum & datum)
         case arrow::Type::BINARY:
         {
             if (array->n_buffers < 3)
-                return arrow::Status::Invalid("ComputeRaw: missing string buffers");
+                return arrow::Status::Invalid("NanoToArrowCompute: missing string buffers");
             auto * offsets_buffer = reinterpret_cast<const int32_t *>(array->buffers[1]);
             auto * data = reinterpret_cast<const uint8_t *>(array->buffers[2]);
             if (datum.type_id == arrow::Type::STRING)
@@ -230,7 +230,7 @@ arrow::Result<std::shared_ptr<arrow::Array>> copyArray(const RawDatum & datum)
             }
             return builder.Finish();
         }
-        default: return arrow::Status::NotImplemented("ComputeRaw: unsupported array type ", datum.type_id);
+        default: return arrow::Status::NotImplemented("NanoToArrowCompute: unsupported array type ", datum.type_id);
     }
 
 #undef AH_COPY_FIXED
@@ -254,7 +254,7 @@ arrow::Result<arrow::Datum> importDatum(const RawDatum & datum)
                 return scalar.status();
             return arrow::Datum(*scalar);
         }
-        default: return arrow::Status::Invalid("Invalid ComputeRaw datum kind");
+        default: return arrow::Status::Invalid("Invalid NanoToArrowCompute datum kind");
     }
 }
 
@@ -272,7 +272,7 @@ arrow::Result<RawScalar> exportScalar(const std::shared_ptr<arrow::Scalar> & sca
 {
     RawScalar result;
     if (!scalar || !scalar->type)
-        return arrow::Status::Invalid("ComputeRaw: null result scalar");
+        return arrow::Status::Invalid("NanoToArrowCompute: null result scalar");
 
     result.type_id = static_cast<int>(scalar->type->id());
     result.is_valid = scalar->is_valid;
@@ -297,7 +297,7 @@ arrow::Result<RawScalar> exportScalar(const std::shared_ptr<arrow::Scalar> & sca
         result.bytes = binary->value ? binary->value->ToString() : std::string();
         return result;
     }
-    return arrow::Status::NotImplemented("ComputeRaw: unsupported result scalar type ", scalar->type->ToString());
+    return arrow::Status::NotImplemented("NanoToArrowCompute: unsupported result scalar type ", scalar->type->ToString());
 }
 
 /// Real compute kernels expect array and scalar arguments to have a common
@@ -367,11 +367,11 @@ int exportResult(const arrow::Datum & datum, bool bool_as_uint8, RawResult * res
     }
 
     if (!datum.is_array())
-        return fail(result, "ComputeRaw: result is neither array nor scalar");
+        return fail(result, "NanoToArrowCompute: result is neither array nor scalar");
 
     auto output = datum.make_array();
     if (!output)
-        return fail(result, "ComputeRaw: could not materialize result array");
+        return fail(result, "NanoToArrowCompute: could not materialize result array");
     bool exported_as_shim_bool = false;
     if (bool_as_uint8 && output->type_id() == arrow::Type::BOOL)
     {
@@ -382,7 +382,7 @@ int exportResult(const arrow::Datum & datum, bool bool_as_uint8, RawResult * res
         exported_as_shim_bool = true;
     }
     if (!output)
-        return fail(result, "ComputeRaw: could not cast result array");
+        return fail(result, "NanoToArrowCompute: could not cast result array");
 
     auto * array_struct = new ArrowArray{};
     auto * schema_struct = new ArrowSchema{};
@@ -410,10 +410,10 @@ int exportResult(const arrow::Datum & datum, bool bool_as_uint8, RawResult * res
 
 } // namespace
 
-namespace AH::ComputeRaw
+namespace NanoToArrowCompute
 {
 
-int call(
+int CallFunction(
     const char * function_name,
     const RawDatum * raw_args,
     size_t args_size,
@@ -484,11 +484,11 @@ int call(
     }
     catch (...)
     {
-        return fail(result, "Unknown exception in ComputeRaw::call");
+        return fail(result, "Unknown exception in NanoToArrowCompute::CallFunction");
     }
 }
 
-void freeResult(RawResult * result)
+void FreeResult(RawResult * result)
 {
     if (!result)
         return;
@@ -511,4 +511,4 @@ void freeResult(RawResult * result)
     *result = RawResult{};
 }
 
-} // namespace AH::ComputeRaw
+} // namespace NanoToArrowCompute

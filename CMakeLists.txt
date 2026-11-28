@@ -13,19 +13,21 @@ set(CMAKE_CXX_STANDARD 23)
 # Two supported in-process data models:
 #   OFF (default): real Arrow C++ types from the minimal source build.
 #   ON: the nanoarrow-backed Arrow API shim.
-# The low-level ArrowBridge is built in both cases.
+# The Parquet bridge is built in both cases; the nano-only compute bridge is
+# added only when the shim is selected.
 option(AH_USE_NANOARROW "Use the nanoarrow shim as the in-process Arrow API" OFF)
 if (AH_USE_NANOARROW)
   add_compile_definitions(AH_USE_NANOARROW=1)
 endif ()
 
-# Paths shared by the top-level build and ArrowBridge. The real Arrow variant
-# sees only source-built real Arrow headers; the shim variant sees only the
-# nanoarrow-backed shim.
+# Paths shared by the top-level build, ParquetBridge and the nano compute
+# bridge. The real Arrow variant sees only source-built real Arrow headers;
+# the shim variant sees only the nanoarrow-backed shim.
 set(AH_ARROW_SOURCE_DIR "${ArrowHouse_SOURCE_DIR}/contrib/arrow/cpp")
 set(AH_ARROW_BINARY_DIR "${CMAKE_BINARY_DIR}/arrow-source-build")
 set(AH_ARROW_OUTPUT_DIR "${AH_ARROW_BINARY_DIR}/release")
 set(AH_ARROW_GENERATED_INCLUDE_DIR "${AH_ARROW_BINARY_DIR}/src")
+set(CMAKE_BUILD_RPATH "${CMAKE_BUILD_RPATH};${AH_ARROW_OUTPUT_DIR}")
 
 if (AH_USE_NANOARROW)
   set(AH_INPROCESS_INCLUDE_DIRS
@@ -75,7 +77,10 @@ include_directories(SYSTEM
 )
 
 add_subdirectory(contrib)
-add_subdirectory(ArrowBridge)
+add_subdirectory(ParquetBridge)
+if (AH_USE_NANOARROW)
+  add_subdirectory(shim/arrow/compute)
+endif ()
 add_subdirectory(Common)
 add_subdirectory(Columns)
 add_subdirectory(DataStreams)
@@ -92,15 +97,15 @@ add_library(
 )
 
 if (AH_USE_NANOARROW)
-  target_sources(Agg PRIVATE api/compute_nano.cpp)
+  target_sources(Agg PRIVATE api/compute_nanoarrow.cpp)
 else ()
-  target_sources(Agg PRIVATE api/compute_real.cpp)
+  target_sources(Agg PRIVATE api/compute_arrow.cpp)
 endif ()
 
-# Only the nanoarrow backend borrows real Arrow kernels through the neutral
-# bridge DSO. The real backend calls source-built Arrow directly.
+# Only the nanoarrow backend borrows real Arrow kernels through the hidden
+# NanoToArrowCompute DSO. The real backend calls source-built Arrow directly.
 if (AH_USE_NANOARROW)
-  target_link_libraries(Agg PRIVATE compute_raw)
+  target_link_libraries(Agg PRIVATE nano_to_arrow_compute)
 endif ()
 target_link_libraries(Agg PRIVATE ${AH_INPROCESS_LIBS})
 

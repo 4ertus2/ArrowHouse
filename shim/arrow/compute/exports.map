@@ -1,0 +1,7 @@
+{
+  global:
+    _ZN18NanoToArrowCompute*;
+    _ZNK18NanoToArrowCompute*;
+  local:
+    *;
+};

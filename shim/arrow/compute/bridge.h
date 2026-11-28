@@ -4,19 +4,18 @@
 #include <string>
 
 #if defined(__GNUC__) || defined(__clang__)
-#define AH_COMPUTE_RAW_API __attribute__((visibility("default")))
+#define NANO_TO_ARROW_COMPUTE_API __attribute__((visibility("default")))
 #else
-#define AH_COMPUTE_RAW_API
+#define NANO_TO_ARROW_COMPUTE_API
 #endif
 
-/// Neutral boundary used by the Arrow Compute bridge.
+/// Hidden real-Arrow compute backend for the nanoarrow shim.
 ///
-/// This header is the only contract between ArrowHouse and the
-/// hidden-visibility DSO that is compiled against real Arrow headers. No real
-/// arrow::* type or Datum crosses this boundary. ArrowArray/ArrowSchema are
-/// passed as opaque pointers with their Arrow 23 type id, so the in-process
-/// Arrow model and the runtime can keep incompatible C++ layouts.
-namespace AH::ComputeRaw
+/// This is the only contract between shim objects and the source-built real
+/// Arrow compute kernels. No real arrow::* type or Datum crosses this boundary.
+/// ArrowArray/ArrowSchema are opaque pointers with their Arrow 23 type id, so
+/// the two Arrow models can keep incompatible C++ layouts.
+namespace NanoToArrowCompute
 {
 
 enum class DatumKind : int
@@ -81,14 +80,14 @@ struct RawResult
 };
 
 /// Returns 0 on success and a negative status code on failure. On failure,
-/// result->error holds a message that must be released with freeResult().
-AH_COMPUTE_RAW_API int call(
+/// result->error holds a message that must be released with FreeResult().
+NANO_TO_ARROW_COMPUTE_API int CallFunction(
     const char * function_name,
     const RawDatum * args,
     size_t args_size,
     const RawOptions * options,
     RawResult * result);
 
-AH_COMPUTE_RAW_API void freeResult(RawResult * result);
+NANO_TO_ARROW_COMPUTE_API void FreeResult(RawResult * result);
 
-} // namespace AH::ComputeRaw
+} // namespace NanoToArrowCompute

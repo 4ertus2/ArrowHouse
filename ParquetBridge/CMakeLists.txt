@@ -2,9 +2,9 @@
 #
 # Arrow is not vendored here. It is compiled from the contrib/arrow submodule
 # into the build tree, and only Parquet plus the scalar compute kernels are
-# enabled. The in-process data model is selected by AH_USE_NANOARROW; these
-# real Arrow libraries are reached only through the neutral AH::ParquetRaw and
-# AH::ComputeRaw C/C++ boundaries.
+# enabled. The in-process data model is selected by AH_USE_NANOARROW; Parquet
+# is reached through the neutral AH::ParquetRaw boundary. The nano-only compute
+# boundary lives in shim/arrow/compute.
 
 include(ExternalProject)
 
@@ -101,13 +101,11 @@ set_target_properties(ch_contrib::parquet PROPERTIES
     IMPORTED_LOCATION "${AH_PARQUET_SHARED_LIB}"
     INTERFACE_LINK_LIBRARIES ch_contrib::arrow)
 
-# The two bridge DSOs compile against the source-built real Arrow headers in
-# both variants. Their SYSTEM BEFORE include directories make <arrow/...>
-# resolve to that runtime instead of the nanoarrow shim. Both ABI boundaries
-# stay neutral: no arrow::Datum or Arrow C++ type crosses them, and hidden
-# visibility keeps the real arrow::* symbols from interposing.
-set(CMAKE_BUILD_RPATH "${CMAKE_BUILD_RPATH};${AH_ARROW_OUTPUT_DIR}")
-
+# This bridge DSO compiles against the source-built real Arrow headers in both
+# variants. SYSTEM BEFORE include directories make <arrow/...> resolve to that
+# runtime instead of the nanoarrow shim. The ABI stays neutral: no arrow::Datum
+# or Arrow C++ type crosses it, and hidden visibility keeps the real arrow::*
+# symbols from interposing.
 add_library(parquet_raw SHARED "${ArrowHouse_SOURCE_DIR}/DataStreams/ParquetRaw.cpp")
 add_dependencies(parquet_raw ah_arrow_source)
 target_include_directories(parquet_raw SYSTEM BEFORE PRIVATE
@@ -116,20 +114,10 @@ target_include_directories(parquet_raw SYSTEM BEFORE PRIVATE
     "${ArrowHouse_SOURCE_DIR}")
 target_link_libraries(parquet_raw PRIVATE ch_contrib::parquet)
 
-add_library(compute_raw SHARED "${CMAKE_CURRENT_SOURCE_DIR}/compute_raw.cpp")
-add_dependencies(compute_raw ah_arrow_source)
-target_include_directories(compute_raw SYSTEM BEFORE PRIVATE
-    "${AH_ARROW_SOURCE_DIR}/src"
-    "${AH_ARROW_GENERATED_INCLUDE_DIR}"
-    "${ArrowHouse_SOURCE_DIR}")
-target_link_libraries(compute_raw PRIVATE ch_contrib::arrow_compute)
-
-# Real Arrow headers mark many symbols with default visibility even when both
-# bridge DSOs are built with hidden visibility. Keep the exported ABI limited
-# to AH::* so the shim and the source-built Arrow runtime cannot interpose.
-foreach(bridge_target parquet_raw compute_raw)
-    target_link_options(${bridge_target} PRIVATE
-        "LINKER:--version-script=${CMAKE_CURRENT_SOURCE_DIR}/exports.map")
-    set_property(TARGET ${bridge_target} APPEND PROPERTY LINK_DEPENDS
-        "${CMAKE_CURRENT_SOURCE_DIR}/exports.map")
-endforeach()
+# Real Arrow headers mark many symbols with default visibility even when the
+# bridge is built hidden. Keep the exported ABI limited to AH::* so the shim
+# and the source-built Arrow runtime cannot interpose.
+target_link_options(parquet_raw PRIVATE
+    "LINKER:--version-script=${CMAKE_CURRENT_SOURCE_DIR}/exports.map")
+set_property(TARGET parquet_raw APPEND PROPERTY LINK_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/exports.map")
