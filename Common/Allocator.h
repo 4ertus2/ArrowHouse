@@ -23,8 +23,8 @@
 #include <cstdlib>
 #include <stdexcept>
 
-#include <common/mremap.h>
-//#include <common/getPageSize.h>
+#include <base/mremap.h>
+//#include <base/getPageSize.h>
 
 #include <Common/Allocator_fwd.h>
 
@@ -124,7 +124,7 @@ public:
         }
         else if (old_size >= MMAP_THRESHOLD && new_size >= MMAP_THRESHOLD)
         {
-            // On apple and freebsd self-implemented mremap used (common/mremap.h)
+            // On apple and freebsd self-implemented mremap used (base/mremap.h)
             buf = clickhouse_mremap(buf, old_size, new_size, MREMAP_MAYMOVE, PROT_READ | PROT_WRITE, mmap_flags, -1, 0);
             if (MAP_FAILED == buf)
                 throw std::runtime_error("Allocator: Cannot mremap memory");

@@ -5,9 +5,9 @@
 #pragma once
 
 #include <city.h>
-#include <common/StringRef.h>
-#include <common/types.h>
-#include <common/unaligned.h>
+#include <base/StringRef.h>
+#include <base/types.h>
+#include <base/unaligned.h>
 
 #include <bit>
 #include <concepts>

@@ -12,7 +12,7 @@
 
 //#include <boost/noncopyable.hpp>
 
-#include <common/types.h>
+#include <base/types.h>
 
 #include <Common/HashTable/HashTableAllocator.h>
 #include <Common/HashTable/HashTableKeyHolder.h>

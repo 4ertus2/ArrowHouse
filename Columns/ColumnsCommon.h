@@ -8,7 +8,7 @@
 #include <Common/Arena.h>
 #include <Common/SipHash.h>
 
-#include <common/StringRef.h>
+#include <base/StringRef.h>
 
 /// Common helper methods for implementation of different columns.
 

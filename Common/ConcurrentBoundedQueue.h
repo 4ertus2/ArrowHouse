@@ -7,7 +7,7 @@
 #include <optional>
 #include <type_traits>
 
-#include <common/MoveOrCopyIfThrow.h>
+#include <base/MoveOrCopyIfThrow.h>
 
 
 /** A very simple thread-safe queue of limited size.

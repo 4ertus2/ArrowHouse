@@ -18,8 +18,8 @@
   * (~ 700 MB/sec, 15 million strings per second)
   */
 
-#include <common/types.h>
-#include <common/unaligned.h>
+#include <base/types.h>
+#include <base/unaligned.h>
 #include <string>
 #include <type_traits>
 #include <cstddef>

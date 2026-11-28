@@ -12,9 +12,9 @@
 #include <arrow/api.h>
 #include <arrow/util/bitmap.h>
 
-#include <common/StringRef.h>
-#include <common/defines.h>
-#include <common/extended_types.h>
+#include <base/StringRef.h>
+#include <base/defines.h>
+#include <base/extended_types.h>
 
 #include <Common/PODArray_fwd.h>
 

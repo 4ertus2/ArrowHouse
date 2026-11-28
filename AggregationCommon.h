@@ -11,7 +11,7 @@
 #include <Common/HashTable/Hash.h>
 #include <Common/memcpySmall.h>
 
-#include <common/StringRef.h>
+#include <base/StringRef.h>
 
 #if defined(__SSSE3__) && !defined(MEMORY_SANITIZER)
 #include <tmmintrin.h>

@@ -4,7 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <type_traits>
-#include <common/defines.h>
+#include <base/defines.h>
 
 
 /** For zero argument, result is zero.

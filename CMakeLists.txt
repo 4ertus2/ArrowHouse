@@ -96,8 +96,9 @@ add_library(
   SsaProgram.cpp
   api/compute_api.cpp
 
-  # used in Common/Allocator
-  base/common/mremap.cpp
+  # used in Common/Allocator and base/base/wide_integer_impl.h
+  base/base/mremap.cpp
+  base/base/throwError.cpp
 )
 
 if (AH_USE_NANOARROW)
