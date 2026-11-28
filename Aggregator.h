@@ -8,14 +8,14 @@
 #include <memory>
 #include <common/StringRef.h>
 
-#include "AggregationCommon.h"
+#include <Columns/ColumnAggregateFunction.h>
+#include <Columns/ColumnsHashing.h>
+#include <DataStreams/IBlockStream_fwd.h>
 #include <Common/Arena.h>
 #include <Common/HashTable/FixedHashMap.h>
 #include <Common/HashTable/HashMap.h>
 #include <Common/HashTable/StringHashMap.h>
-#include <Columns/ColumnsHashing.h>
-#include <Columns/ColumnAggregateFunction.h>
-#include <DataStreams/IBlockStream_fwd.h>
+#include "AggregationCommon.h"
 
 namespace AH
 {
@@ -96,10 +96,10 @@ private:
     AggregateDataPtr null_key_data = nullptr;
 };
 
-template <typename ... Types>
-using HashTableWithNullKey = AggregationDataWithNullKey<HashMapTable<Types ...>>;
-template <typename ... Types>
-using StringHashTableWithNullKey = AggregationDataWithNullKey<StringHashMap<Types ...>>;
+template <typename... Types>
+using HashTableWithNullKey = AggregationDataWithNullKey<HashMapTable<Types...>>;
+template <typename... Types>
+using StringHashTableWithNullKey = AggregationDataWithNullKey<StringHashMap<Types...>>;
 
 using AggregatedDataWithNullableUInt8Key = AggregationDataWithNullKey<AggregatedDataWithUInt8Key>;
 using AggregatedDataWithNullableUInt16Key = AggregationDataWithNullKey<AggregatedDataWithUInt16Key>;
@@ -110,8 +110,7 @@ using AggregatedDataWithNullableStringKey = AggregationDataWithNullKey<Aggregate
 
 /// For the case where there is one numeric key.
 /// FieldType is UInt8/16/32/64 for any type with corresponding bit width.
-template <typename FieldType, typename TData,
-        bool consecutive_keys_optimization = true>
+template <typename FieldType, typename TData, bool consecutive_keys_optimization = true>
 struct AggregationMethodOneNumber
 {
     using Data = TData;
@@ -123,12 +122,14 @@ struct AggregationMethodOneNumber
     AggregationMethodOneNumber() = default;
 
     template <typename Other>
-    AggregationMethodOneNumber(const Other & other) : data(other.data) {}
+    AggregationMethodOneNumber(const Other & other)
+        : data(other.data)
+    {
+    }
 
     /// To use one `Method` in different threads, use different `State`.
     using FixedFieldType = std::conditional_t<std::is_same_v<FieldType, char8_t>, uint8_t, FieldType>;
-    using State = ColumnsHashing::HashMethodOneNumber<typename Data::value_type,
-        Mapped, FixedFieldType, consecutive_keys_optimization>;
+    using State = ColumnsHashing::HashMethodOneNumber<typename Data::value_type, Mapped, FixedFieldType, consecutive_keys_optimization>;
 
     /// Shuffle key columns before `insertKeyIntoColumns` call if needed.
     std::optional<Sizes> shuffleKeyColumns(std::vector<IColumn *> &, const Sizes &) { return {}; }
@@ -155,7 +156,10 @@ struct AggregationMethodString
     AggregationMethodString() = default;
 
     template <typename Other>
-    AggregationMethodString(const Other & other) : data(other.data) {}
+    AggregationMethodString(const Other & other)
+        : data(other.data)
+    {
+    }
 
     using State = ColumnsHashing::HashMethodString<typename Data::value_type, Mapped>;
 
@@ -182,7 +186,10 @@ struct AggregationMethodStringNoCache
     AggregationMethodStringNoCache() = default;
 
     template <typename Other>
-    AggregationMethodStringNoCache(const Other & other) : data(other.data) {}
+    AggregationMethodStringNoCache(const Other & other)
+        : data(other.data)
+    {
+    }
 
     using State = ColumnsHashing::HashMethodString<typename Data::value_type, Mapped, true, false>;
 
@@ -209,7 +216,10 @@ struct AggregationMethodFixedString
     AggregationMethodFixedString() = default;
 
     template <typename Other>
-    AggregationMethodFixedString(const Other & other) : data(other.data) {}
+    AggregationMethodFixedString(const Other & other)
+        : data(other.data)
+    {
+    }
 
     using State = ColumnsHashing::HashMethodFixedString<typename Data::value_type, Mapped>;
 
@@ -235,7 +245,10 @@ struct AggregationMethodFixedStringNoCache
     AggregationMethodFixedStringNoCache() = default;
 
     template <typename Other>
-    AggregationMethodFixedStringNoCache(const Other & other) : data(other.data) {}
+    AggregationMethodFixedStringNoCache(const Other & other)
+        : data(other.data)
+    {
+    }
 
     using State = ColumnsHashing::HashMethodFixedString<typename Data::value_type, Mapped, true, false>;
 
@@ -247,7 +260,6 @@ struct AggregationMethodFixedStringNoCache
         insertFixedString(*key_columns[0], key);
     }
 };
-
 
 
 /// For the case where all keys are of fixed length, and they fit in N (for example, 128) bits.
@@ -264,15 +276,12 @@ struct AggregationMethodKeysFixed
     AggregationMethodKeysFixed() = default;
 
     template <typename Other>
-    AggregationMethodKeysFixed(const Other & other) : data(other.data) {}
+    AggregationMethodKeysFixed(const Other & other)
+        : data(other.data)
+    {
+    }
 
-    using State = ColumnsHashing::HashMethodKeysFixed<
-        typename Data::value_type,
-        Key,
-        Mapped,
-        has_nullable_keys,
-        false,
-        use_cache>;
+    using State = ColumnsHashing::HashMethodKeysFixed<typename Data::value_type, Key, Mapped, has_nullable_keys, false, use_cache>;
 #if 0
     std::optional<Sizes> shuffleKeyColumns(std::vector<IColumn *> & key_columns, const Sizes & key_sizes)
     {
@@ -330,7 +339,10 @@ struct AggregationMethodSerialized
     AggregationMethodSerialized() = default;
 
     template <typename Other>
-    AggregationMethodSerialized(const Other & other) : data(other.data) {}
+    AggregationMethodSerialized(const Other & other)
+        : data(other.data)
+    {
+    }
 
     using State = ColumnsHashing::HashMethodSerialized<typename Data::value_type, Mapped>;
 
@@ -372,12 +384,12 @@ struct AggregatedDataVariants //: private boost::noncopyable
       */
     const Aggregator * aggregator = nullptr;
 
-    size_t keys_size{};  /// Number of keys. NOTE do we need this field?
-    Sizes key_sizes;     /// Dimensions of keys, if keys of fixed length
+    size_t keys_size{}; /// Number of keys. NOTE do we need this field?
+    Sizes key_sizes; /// Dimensions of keys, if keys of fixed length
 
     /// Pools for states of aggregate functions. Ownership will be later transferred to ColumnAggregateFunction.
     Arenas aggregates_pools;
-    Arena * aggregates_pool{};    /// The pool that is currently used for allocation.
+    Arena * aggregates_pool{}; /// The pool that is currently used for allocation.
 
     /** Specialization for the case when there are no keys, and for keys not fitted into max_rows_to_group_by.
       */
@@ -385,55 +397,55 @@ struct AggregatedDataVariants //: private boost::noncopyable
 
     // Disable consecutive key optimization for Uint8/16, because they use a FixedHashMap
     // and the lookup there is almost free, so we don't need to cache the last lookup result
-    std::unique_ptr<AggregationMethodOneNumber<UInt8, AggregatedDataWithUInt8Key, false>>    key8;
-    std::unique_ptr<AggregationMethodOneNumber<UInt16, AggregatedDataWithUInt16Key, false>>  key16;
+    std::unique_ptr<AggregationMethodOneNumber<UInt8, AggregatedDataWithUInt8Key, false>> key8;
+    std::unique_ptr<AggregationMethodOneNumber<UInt16, AggregatedDataWithUInt16Key, false>> key16;
 
-    std::unique_ptr<AggregationMethodOneNumber<UInt32, AggregatedDataWithUInt32Key>>         key32;
-    std::unique_ptr<AggregationMethodOneNumber<UInt64, AggregatedDataWithUInt64Key>>         key64;
-    std::unique_ptr<AggregationMethodStringNoCache<AggregatedDataWithShortStringKey>>        key_string;
-    std::unique_ptr<AggregationMethodFixedStringNoCache<AggregatedDataWithShortStringKey>>   key_fixed_string;
-    std::unique_ptr<AggregationMethodKeysFixed<AggregatedDataWithUInt16Key, false, false>>   keys16;
-    std::unique_ptr<AggregationMethodKeysFixed<AggregatedDataWithUInt32Key>>                 keys32;
-    std::unique_ptr<AggregationMethodKeysFixed<AggregatedDataWithUInt64Key>>                 keys64;
-    std::unique_ptr<AggregationMethodKeysFixed<AggregatedDataWithKeys128>>                   keys128;
-    std::unique_ptr<AggregationMethodKeysFixed<AggregatedDataWithKeys256>>                   keys256;
-    std::unique_ptr<AggregationMethodSerialized<AggregatedDataWithStringKey>>                serialized;
+    std::unique_ptr<AggregationMethodOneNumber<UInt32, AggregatedDataWithUInt32Key>> key32;
+    std::unique_ptr<AggregationMethodOneNumber<UInt64, AggregatedDataWithUInt64Key>> key64;
+    std::unique_ptr<AggregationMethodStringNoCache<AggregatedDataWithShortStringKey>> key_string;
+    std::unique_ptr<AggregationMethodFixedStringNoCache<AggregatedDataWithShortStringKey>> key_fixed_string;
+    std::unique_ptr<AggregationMethodKeysFixed<AggregatedDataWithUInt16Key, false, false>> keys16;
+    std::unique_ptr<AggregationMethodKeysFixed<AggregatedDataWithUInt32Key>> keys32;
+    std::unique_ptr<AggregationMethodKeysFixed<AggregatedDataWithUInt64Key>> keys64;
+    std::unique_ptr<AggregationMethodKeysFixed<AggregatedDataWithKeys128>> keys128;
+    std::unique_ptr<AggregationMethodKeysFixed<AggregatedDataWithKeys256>> keys256;
+    std::unique_ptr<AggregationMethodSerialized<AggregatedDataWithStringKey>> serialized;
 
-    std::unique_ptr<AggregationMethodOneNumber<UInt64, AggregatedDataWithUInt64KeyHash64>>   key64_hash64;
-    std::unique_ptr<AggregationMethodString<AggregatedDataWithStringKeyHash64>>              key_string_hash64;
-    std::unique_ptr<AggregationMethodFixedString<AggregatedDataWithStringKeyHash64>>         key_fixed_string_hash64;
-    std::unique_ptr<AggregationMethodKeysFixed<AggregatedDataWithKeys128Hash64>>             keys128_hash64;
-    std::unique_ptr<AggregationMethodKeysFixed<AggregatedDataWithKeys256Hash64>>             keys256_hash64;
-    std::unique_ptr<AggregationMethodSerialized<AggregatedDataWithStringKeyHash64>>          serialized_hash64;
+    std::unique_ptr<AggregationMethodOneNumber<UInt64, AggregatedDataWithUInt64KeyHash64>> key64_hash64;
+    std::unique_ptr<AggregationMethodString<AggregatedDataWithStringKeyHash64>> key_string_hash64;
+    std::unique_ptr<AggregationMethodFixedString<AggregatedDataWithStringKeyHash64>> key_fixed_string_hash64;
+    std::unique_ptr<AggregationMethodKeysFixed<AggregatedDataWithKeys128Hash64>> keys128_hash64;
+    std::unique_ptr<AggregationMethodKeysFixed<AggregatedDataWithKeys256Hash64>> keys256_hash64;
+    std::unique_ptr<AggregationMethodSerialized<AggregatedDataWithStringKeyHash64>> serialized_hash64;
 
     /// Support for nullable keys.
-    std::unique_ptr<AggregationMethodKeysFixed<AggregatedDataWithKeys64, true>>              nullable_keys64;
-    std::unique_ptr<AggregationMethodKeysFixed<AggregatedDataWithKeys128, true>>             nullable_keys128;
-    std::unique_ptr<AggregationMethodKeysFixed<AggregatedDataWithKeys256, true>>             nullable_keys256;
+    std::unique_ptr<AggregationMethodKeysFixed<AggregatedDataWithKeys64, true>> nullable_keys64;
+    std::unique_ptr<AggregationMethodKeysFixed<AggregatedDataWithKeys128, true>> nullable_keys128;
+    std::unique_ptr<AggregationMethodKeysFixed<AggregatedDataWithKeys256, true>> nullable_keys256;
 
-    /// In this and similar macros, the option without_key is not considered.
-    #define APPLY_FOR_AGGREGATED_VARIANTS(M) \
-        M(key8) \
-        M(key16) \
-        M(key32) \
-        M(key64) \
-        M(key_string) \
-        M(key_fixed_string) \
-        M(keys16) \
-        M(keys32) \
-        M(keys64) \
-        M(keys128) \
-        M(keys256) \
-        M(serialized) \
-        M(key64_hash64) \
-        M(key_string_hash64) \
-        M(key_fixed_string_hash64) \
-        M(keys128_hash64) \
-        M(keys256_hash64) \
-        M(serialized_hash64) \
-        M(nullable_keys64) \
-        M(nullable_keys128) \
-        M(nullable_keys256) \
+/// In this and similar macros, the option without_key is not considered.
+#define APPLY_FOR_AGGREGATED_VARIANTS(M) \
+    M(key8) \
+    M(key16) \
+    M(key32) \
+    M(key64) \
+    M(key_string) \
+    M(key_fixed_string) \
+    M(keys16) \
+    M(keys32) \
+    M(keys64) \
+    M(keys128) \
+    M(keys256) \
+    M(serialized) \
+    M(key64_hash64) \
+    M(key_string_hash64) \
+    M(key_fixed_string_hash64) \
+    M(keys128_hash64) \
+    M(keys256_hash64) \
+    M(serialized_hash64) \
+    M(nullable_keys64) \
+    M(nullable_keys128) \
+    M(nullable_keys256)
 
 
     enum class Type
@@ -441,16 +453,17 @@ struct AggregatedDataVariants //: private boost::noncopyable
         EMPTY = 0,
         without_key,
 
-    #define M(NAME) NAME,
+#define M(NAME) NAME,
         APPLY_FOR_AGGREGATED_VARIANTS(M)
-    #undef M
+#undef M
     };
     Type type = Type::EMPTY;
 
     AggregatedDataVariants()
         : aggregates_pools(1, std::make_shared<Arena>())
         , aggregates_pool(aggregates_pools.back().get())
-    {}
+    {
+    }
 
     bool empty() const { return type == Type::EMPTY; }
     void invalidate() { type = Type::EMPTY; }
@@ -461,13 +474,13 @@ struct AggregatedDataVariants //: private boost::noncopyable
     {
         switch (type_)
         {
-            case Type::EMPTY:       break;
+            case Type::EMPTY: break;
             case Type::without_key: break;
 
-        #define M(NAME) \
-            case Type::NAME: NAME = std::make_unique<decltype(NAME)::element_type>(); break;
-            APPLY_FOR_AGGREGATED_VARIANTS(M)
-        #undef M
+#define M(NAME) \
+    case Type::NAME: NAME = std::make_unique<decltype(NAME)::element_type>(); break;
+                APPLY_FOR_AGGREGATED_VARIANTS(M)
+#undef M
         }
 
         type = type_;
@@ -478,13 +491,13 @@ struct AggregatedDataVariants //: private boost::noncopyable
     {
         switch (type)
         {
-            case Type::EMPTY:       return 0;
+            case Type::EMPTY: return 0;
             case Type::without_key: return 1;
 
-        #define M(NAME) \
-            case Type::NAME: return NAME->data.size() + (without_key != nullptr);
-            APPLY_FOR_AGGREGATED_VARIANTS(M)
-        #undef M
+#define M(NAME) \
+    case Type::NAME: return NAME->data.size() + (without_key != nullptr);
+                APPLY_FOR_AGGREGATED_VARIANTS(M)
+#undef M
         }
 
         __builtin_unreachable();
@@ -495,13 +508,13 @@ struct AggregatedDataVariants //: private boost::noncopyable
     {
         switch (type)
         {
-            case Type::EMPTY:       return 0;
+            case Type::EMPTY: return 0;
             case Type::without_key: return 1;
 
-            #define M(NAME) \
-            case Type::NAME: return NAME->data.size();
-            APPLY_FOR_AGGREGATED_VARIANTS(M)
-            #undef M
+#define M(NAME) \
+    case Type::NAME: return NAME->data.size();
+                APPLY_FOR_AGGREGATED_VARIANTS(M)
+#undef M
         }
 
         __builtin_unreachable();
@@ -511,13 +524,13 @@ struct AggregatedDataVariants //: private boost::noncopyable
     {
         switch (type)
         {
-            case Type::EMPTY:       return "EMPTY";
+            case Type::EMPTY: return "EMPTY";
             case Type::without_key: return "without_key";
 
-        #define M(NAME) \
-            case Type::NAME: return #NAME;
-            APPLY_FOR_AGGREGATED_VARIANTS(M)
-        #undef M
+#define M(NAME) \
+    case Type::NAME: return #NAME;
+                APPLY_FOR_AGGREGATED_VARIANTS(M)
+#undef M
         }
 
         __builtin_unreachable();
@@ -529,19 +542,17 @@ struct AggregatedDataVariants //: private boost::noncopyable
         {
             case Type::without_key: return nullptr;
 
-            #define M(NAME) \
-            case Type::NAME: \
-            { \
-                using TPtr ## NAME = decltype(AggregatedDataVariants::NAME); \
-                using T ## NAME = typename TPtr ## NAME ::element_type; \
-                return T ## NAME ::State::createContext(settings); \
-            }
+#define M(NAME) \
+    case Type::NAME: { \
+        using TPtr##NAME = decltype(AggregatedDataVariants::NAME); \
+        using T##NAME = typename TPtr##NAME ::element_type; \
+        return T##NAME ::State::createContext(settings); \
+    }
 
-            APPLY_FOR_AGGREGATED_VARIANTS(M)
-            #undef M
+                APPLY_FOR_AGGREGATED_VARIANTS(M)
+#undef M
 
-            default:
-                throw Exception("Unknown aggregated data variant.");
+            default: throw Exception("Unknown aggregated data variant.");
         }
     }
 };
@@ -582,7 +593,8 @@ public:
         const size_t aggregates_size;
 
         /// The settings of approximate calculation of GROUP BY.
-        const bool overflow_row;    /// Do we need to put into AggregatedDataVariants::without_key aggregates for keys that are not in max_rows_to_group_by.
+        const bool
+            overflow_row; /// Do we need to put into AggregatedDataVariants::without_key aggregates for keys that are not in max_rows_to_group_by.
         const size_t max_rows_to_group_by = 0;
         const OverflowMode group_by_overflow_mode = OverflowMode::THROW;
 
@@ -594,12 +606,13 @@ public:
 
         bool has_nullable_key = true;
 
-        Params(const Header & src_header_,
-               const Header & intermediate_header_,
-               const ColumnNumbers & keys_,
-               const AggregateDescriptions & aggregates_,
-               bool overflow_row_,
-               size_t max_threads_ = 1)
+        Params(
+            const Header & src_header_,
+            const Header & intermediate_header_,
+            const ColumnNumbers & keys_,
+            const AggregateDescriptions & aggregates_,
+            bool overflow_row_,
+            size_t max_threads_ = 1)
             : src_header(src_header_)
             , intermediate_header(intermediate_header_)
             , keys(keys_)
@@ -608,12 +621,19 @@ public:
             , aggregates_size(aggregates.size())
             , overflow_row(overflow_row_)
             , max_threads(max_threads_)
-        {}
+        {
+        }
 
-        Params(bool is_megre, const Header & header_,
-            const ColumnNumbers & keys_, const AggregateDescriptions & aggregates_, bool overflow_row_, size_t max_threads_ = 1)
+        Params(
+            bool is_megre,
+            const Header & header_,
+            const ColumnNumbers & keys_,
+            const AggregateDescriptions & aggregates_,
+            bool overflow_row_,
+            size_t max_threads_ = 1)
             : Params((is_megre ? Header() : header_), (is_megre ? header_ : Header()), keys_, aggregates_, overflow_row_, max_threads_)
-        {}
+        {
+        }
 
         static Header getHeader(
             const Header & src_header,
@@ -622,10 +642,7 @@ public:
             const AggregateDescriptions & aggregates,
             bool final);
 
-        Header getHeader(bool final) const
-        {
-            return getHeader(src_header, intermediate_header, keys, aggregates, final);
-        }
+        Header getHeader(bool final) const { return getHeader(src_header, intermediate_header, keys, aggregates, final); }
     };
 
     explicit Aggregator(const Params & params_);
@@ -637,8 +654,10 @@ public:
     using AggregateFunctionsPlainPtrs = std::vector<const IAggregateFunction *>;
 
     /// Process one block. Return false if the processing should be aborted (with group_by_overflow_mode = 'break').
-    bool executeOnBlock(Columns columns,
-        size_t row_begin, size_t row_end,
+    bool executeOnBlock(
+        Columns columns,
+        size_t row_begin,
+        size_t row_end,
         AggregatedDataVariants & result,
         ColumnRawPtrs & key_columns,
         AggregateColumns & aggregate_columns, /// Passed to not create them anew for each block
@@ -705,8 +724,8 @@ private:
 
     using AggregateFunctionInstructions = std::vector<AggregateFunctionInstruction>;
 
-    Sizes offsets_of_aggregate_states;    /// The offset to the n-th aggregate function in a row of aggregate functions.
-    size_t total_size_of_aggregate_states = 0;    /// The total size of the row from the aggregate functions.
+    Sizes offsets_of_aggregate_states; /// The offset to the n-th aggregate function in a row of aggregate functions.
+    size_t total_size_of_aggregate_states = 0; /// The total size of the row from the aggregate functions.
 
     // add info to track alignment requirement
     // If there are states whose alignment are v1, ..vn, align_aggregate_states will be max(v1, ... vn)
@@ -760,39 +779,24 @@ private:
 
     /// Merge NULL key data from hash table `src` into `dst`.
     template <typename Method, typename Table>
-    void mergeDataNullKey(
-            Table & table_dst,
-            Table & table_src,
-            Arena * arena) const;
+    void mergeDataNullKey(Table & table_dst, Table & table_src, Arena * arena) const;
 
     /// Merge data from hash table `src` into `dst`.
     template <typename Method, typename Table>
-    void mergeDataImpl(
-        Table & table_dst,
-        Table & table_src,
-        Arena * arena) const;
+    void mergeDataImpl(Table & table_dst, Table & table_src, Arena * arena) const;
 
     /// Merge data from hash table `src` into `dst`, but only for keys that already exist in dst. In other cases, merge the data into `overflows`.
     template <typename Method, typename Table>
-    void mergeDataNoMoreKeysImpl(
-        Table & table_dst,
-        AggregatedDataWithoutKey & overflows,
-        Table & table_src,
-        Arena * arena) const;
+    void mergeDataNoMoreKeysImpl(Table & table_dst, AggregatedDataWithoutKey & overflows, Table & table_src, Arena * arena) const;
 
     /// Same, but ignores the rest of the keys.
     template <typename Method, typename Table>
-    void mergeDataOnlyExistingKeysImpl(
-        Table & table_dst,
-        Table & table_src,
-        Arena * arena) const;
+    void mergeDataOnlyExistingKeysImpl(Table & table_dst, Table & table_src, Arena * arena) const;
 
-    void mergeWithoutKeyDataImpl(
-        ManyAggregatedDataVariants & non_empty_data) const;
+    void mergeWithoutKeyDataImpl(ManyAggregatedDataVariants & non_empty_data) const;
 
     template <typename Method>
-    void mergeSingleLevelDataImpl(
-        ManyAggregatedDataVariants & non_empty_data) const;
+    void mergeSingleLevelDataImpl(ManyAggregatedDataVariants & non_empty_data) const;
 
     template <typename Method, typename Table>
     void convertToBlockImpl(
@@ -805,82 +809,45 @@ private:
         bool final) const;
 
     template <typename Mapped>
-    void insertAggregatesIntoColumns(
-        Mapped & mapped,
-        MutableColumns & final_aggregate_columns,
-        Arena * arena) const;
+    void insertAggregatesIntoColumns(Mapped & mapped, MutableColumns & final_aggregate_columns, Arena * arena) const;
 
     template <typename Method, typename Table>
     void convertToBlockImplFinal(
-        Method & method,
-        Table & data,
-        const MutableColumns & key_columns,
-        MutableColumns & final_aggregate_columns,
-        Arena * arena) const;
+        Method & method, Table & data, const MutableColumns & key_columns, MutableColumns & final_aggregate_columns, Arena * arena) const;
 
     template <typename Method, typename Table>
     void convertToBlockImplNotFinal(
-        Method & method,
-        Table & data,
-        const MutableColumns & key_columns,
-        AggregateColumnsData & aggregate_columns) const;
+        Method & method, Table & data, const MutableColumns & key_columns, AggregateColumnsData & aggregate_columns) const;
 
     template <typename Filler>
-    Block prepareBlockAndFill(
-        AggregatedDataVariants & data_variants,
-        bool final,
-        size_t rows,
-        Filler && filler) const;
+    Block prepareBlockAndFill(AggregatedDataVariants & data_variants, bool final, size_t rows, Filler && filler) const;
 
     template <typename Method>
-    Block convertOneBucketToBlock(
-        AggregatedDataVariants & data_variants,
-        Method & method,
-        Arena * arena,
-        bool final,
-        size_t bucket) const;
+    Block convertOneBucketToBlock(AggregatedDataVariants & data_variants, Method & method, Arena * arena, bool final, size_t bucket) const;
 
     Block prepareBlockAndFillWithoutKey(AggregatedDataVariants & data_variants, bool final, bool is_overflows = false) const;
     Block prepareBlockAndFillSingleLevel(AggregatedDataVariants & data_variants, bool final) const;
 
     template <bool no_more_keys, typename Method, typename Table>
-    void mergeStreamsImplCase(
-        Block & block,
-        Arena * aggregates_pool,
-        Method & method,
-        Table & data,
-        AggregateDataPtr overflow_row) const;
+    void mergeStreamsImplCase(Block & block, Arena * aggregates_pool, Method & method, Table & data, AggregateDataPtr overflow_row) const;
 
     template <typename Method, typename Table>
     void mergeStreamsImpl(
-        Block & block,
-        Arena * aggregates_pool,
-        Method & method,
-        Table & data,
-        AggregateDataPtr overflow_row,
-        bool no_more_keys) const;
+        Block & block, Arena * aggregates_pool, Method & method, Table & data, AggregateDataPtr overflow_row, bool no_more_keys) const;
 
-    void mergeWithoutKeyStreamsImpl(
-        Block & block,
-        AggregatedDataVariants & result) const;
+    void mergeWithoutKeyStreamsImpl(Block & block, AggregatedDataVariants & result) const;
 
     template <typename Method>
-    void mergeBucketImpl(
-        ManyAggregatedDataVariants & data, Int32 bucket, Arena * arena, std::atomic<bool> * is_cancelled = nullptr) const;
+    void mergeBucketImpl(ManyAggregatedDataVariants & data, Int32 bucket, Arena * arena, std::atomic<bool> * is_cancelled = nullptr) const;
 
     template <typename Method>
     void convertBlockToTwoLevelImpl(
-        Method & method,
-        Arena * pool,
-        ColumnRawPtrs & key_columns,
-        const Block & source,
-        std::vector<Block> & destinations) const;
+        Method & method, Arena * pool, ColumnRawPtrs & key_columns, const Block & source, std::vector<Block> & destinations) const;
 
     template <typename Method, typename Table>
     void destroyImpl(Table & table) const;
 
-    void destroyWithoutKey(
-        AggregatedDataVariants & result) const;
+    void destroyWithoutKey(AggregatedDataVariants & result) const;
 
 
     /** Checks constraints on the maximum number of keys for aggregation.
@@ -900,10 +867,16 @@ private:
 
 
 /** Get the aggregation variant by its type. */
-template <typename Method> Method & getDataVariant(AggregatedDataVariants & variants);
+template <typename Method>
+Method & getDataVariant(AggregatedDataVariants & variants);
 
 #define M(NAME) \
-    template <> inline decltype(AggregatedDataVariants::NAME)::element_type & getDataVariant<decltype(AggregatedDataVariants::NAME)::element_type>(AggregatedDataVariants & variants) { return *variants.NAME; }
+    template <> \
+    inline decltype(AggregatedDataVariants::NAME)::element_type & getDataVariant<decltype(AggregatedDataVariants::NAME)::element_type>( \
+        AggregatedDataVariants & variants) \
+    { \
+        return *variants.NAME; \
+    }
 
 APPLY_FOR_AGGREGATED_VARIANTS(M)
 

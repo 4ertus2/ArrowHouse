@@ -4,12 +4,12 @@
 #include <string>
 #include <vector>
 
+#include <Aggregator.h>
 #include <AggregateFunctions/AggregateFunctionAvg.h>
 #include <AggregateFunctions/AggregateFunctionCount.h>
 #include <AggregateFunctions/AggregateFunctionCountDistinct.h>
 #include <AggregateFunctions/AggregateFunctionMinMaxAny.h>
 #include <AggregateFunctions/AggregateFunctionSum.h>
-#include <Aggregator.h>
 #include <DataStreams/AggregatingBlockInputStream.h>
 #include <DataStreams/IBlockInputStream.h>
 #include <DataStreams/MergingAggregatedBlockInputStream.h>
@@ -46,11 +46,8 @@ inline AggregateDescription MakeCountDescription(const std::string & column_name
     return AggregateDescription{.function = wrapped->getHouseFunction(empty_list_of_types), .column_name = column_name};
 }
 
-inline AggregateDescription MakeMinMaxAnyDescription(
-    const std::string & agg_name,
-    DataTypePtr data_type,
-    uint32_t column_id,
-    const std::string & column_name = {})
+inline AggregateDescription
+MakeMinMaxAnyDescription(const std::string & agg_name, DataTypePtr data_type, uint32_t column_id, const std::string & column_name = {})
 {
     auto func = api::compute::GetFunctionRegistry()->GetFunction(agg_name);
     auto wrapped = std::static_pointer_cast<ArrowAggregateFunctionWrapper>(*func);
@@ -62,30 +59,22 @@ inline AggregateDescription MakeMinMaxAnyDescription(
         .column_name = column_name.empty() ? "res_" + agg_name : column_name};
 }
 
-inline AggregateDescription MakeSumDescription(
-    DataTypePtr data_type,
-    uint32_t column_id,
-    const std::string & column_name = "res_sum")
+inline AggregateDescription MakeSumDescription(DataTypePtr data_type, uint32_t column_id, const std::string & column_name = "res_sum")
 {
     auto func = api::compute::GetFunctionRegistry()->GetFunction("ch.sum");
     auto wrapped = std::static_pointer_cast<ArrowAggregateFunctionWrapper>(*func);
 
     DataTypes list_of_types = {data_type};
-    return AggregateDescription{
-        .function = wrapped->getHouseFunction(list_of_types), .arguments = {column_id}, .column_name = column_name};
+    return AggregateDescription{.function = wrapped->getHouseFunction(list_of_types), .arguments = {column_id}, .column_name = column_name};
 }
 
-inline AggregateDescription MakeAvgDescription(
-    DataTypePtr data_type,
-    uint32_t column_id,
-    const std::string & column_name = "res_avg")
+inline AggregateDescription MakeAvgDescription(DataTypePtr data_type, uint32_t column_id, const std::string & column_name = "res_avg")
 {
     auto func = api::compute::GetFunctionRegistry()->GetFunction("ch.avg");
     auto wrapped = std::static_pointer_cast<ArrowAggregateFunctionWrapper>(*func);
 
     DataTypes list_of_types = {data_type};
-    return AggregateDescription{
-        .function = wrapped->getHouseFunction(list_of_types), .arguments = {column_id}, .column_name = column_name};
+    return AggregateDescription{.function = wrapped->getHouseFunction(list_of_types), .arguments = {column_id}, .column_name = column_name};
 }
 
 inline AggregateDescription MakeCountDistinctDescription(DataTypePtr data_type, uint32_t column_id, const std::string & column_name)
@@ -94,8 +83,7 @@ inline AggregateDescription MakeCountDistinctDescription(DataTypePtr data_type, 
     auto wrapped = std::static_pointer_cast<ArrowAggregateFunctionWrapper>(*func);
 
     DataTypes list_of_types = {std::move(data_type)};
-    return AggregateDescription{
-        .function = wrapped->getHouseFunction(list_of_types), .arguments = {column_id}, .column_name = column_name};
+    return AggregateDescription{.function = wrapped->getHouseFunction(list_of_types), .arguments = {column_id}, .column_name = column_name};
 }
 
 inline InputStreamPtr

@@ -47,8 +47,8 @@ void addFunctions(FunctionRegistry * registry, std::vector<std::pair<std::string
 
 } // namespace
 
-arrow::Result<arrow::Datum> ScalarFunction::Execute(
-    const std::vector<arrow::Datum> & args, const FunctionOptions * options, ExecContext * /*ctx*/) const
+arrow::Result<arrow::Datum>
+ScalarFunction::Execute(const std::vector<arrow::Datum> & args, const FunctionOptions * options, ExecContext * /*ctx*/) const
 {
     return api::detail::executeScalar(name(), args, toComputeOptions(options));
 }

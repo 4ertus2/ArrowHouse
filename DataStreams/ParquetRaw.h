@@ -45,9 +45,9 @@ struct Field
 struct Column
 {
     Field field;
-    std::vector<uint8_t> validity;  // one byte per row: 0 = null, 1 = valid
+    std::vector<uint8_t> validity; // one byte per row: 0 = null, 1 = valid
     std::vector<uint8_t> values;
-    std::vector<int32_t> offsets;   // string/binary only, size = rows + 1
+    std::vector<int32_t> offsets; // string/binary only, size = rows + 1
 };
 
 struct Batch

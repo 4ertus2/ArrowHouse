@@ -36,7 +36,8 @@ class IAggregateFunction : public std::enable_shared_from_this<IAggregateFunctio
 {
 public:
     IAggregateFunction(const DataTypes & argument_types_, const Array & parameters_)
-        : argument_types(argument_types_), parameters(parameters_)
+        : argument_types(argument_types_)
+        , parameters(parameters_)
     {
     }
 

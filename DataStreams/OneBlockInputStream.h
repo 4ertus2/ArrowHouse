@@ -3,8 +3,8 @@
 // See: https://github.com/ClickHouse/ClickHouse/
 
 #pragma once
-#include "arrow_clickhouse_types.h"
 #include <DataStreams/IBlockInputStream.h>
+#include "arrow_clickhouse_types.h"
 
 namespace AH
 {

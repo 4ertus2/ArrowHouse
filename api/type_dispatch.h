@@ -36,15 +36,7 @@ struct TypeTag : TypeIdTraits<Id>
 template <TypeId... Ids>
 using TypeIdList = TypeList<TypeTag<Ids>...>;
 
-using IntegerTypeIds = TypeIdList<
-    Type::UINT8,
-    Type::INT8,
-    Type::UINT16,
-    Type::INT16,
-    Type::UINT32,
-    Type::INT32,
-    Type::UINT64,
-    Type::INT64>;
+using IntegerTypeIds = TypeIdList<Type::UINT8, Type::INT8, Type::UINT16, Type::INT16, Type::UINT32, Type::INT32, Type::UINT64, Type::INT64>;
 
 using FloatingTypeIds = TypeIdList<Type::FLOAT, Type::DOUBLE>;
 
@@ -85,8 +77,7 @@ namespace detail
 template <typename Tag, typename Callback, typename Tuple, std::size_t... Indices>
 decltype(auto) invokeWithTag(Callback && callback, Tuple && args, std::index_sequence<Indices...>)
 {
-    return std::invoke(
-        std::forward<Callback>(callback), Tag{}, std::get<Indices>(std::forward<Tuple>(args))...);
+    return std::invoke(std::forward<Callback>(callback), Tag{}, std::get<Indices>(std::forward<Tuple>(args))...);
 }
 
 template <typename Fallback, typename Callback, typename Tuple>
@@ -100,12 +91,12 @@ decltype(auto) dispatchImpl(TypeId id, TypeList<Tag, Rest...>, Fallback && fallb
 {
     if (id == Tag::id)
         return invokeWithTag<Tag>(
-            std::forward<Callback>(callback), std::forward<Tuple>(args),
+            std::forward<Callback>(callback),
+            std::forward<Tuple>(args),
             std::make_index_sequence<std::tuple_size_v<std::decay_t<Tuple>>>{});
 
     return dispatchImpl(
-        id, TypeList<Rest...>{}, std::forward<Fallback>(fallback), std::forward<Callback>(callback),
-        std::forward<Tuple>(args));
+        id, TypeList<Rest...>{}, std::forward<Fallback>(fallback), std::forward<Callback>(callback), std::forward<Tuple>(args));
 }
 
 } // namespace detail
@@ -116,8 +107,7 @@ template <typename... Tags, typename Fallback, typename Callback, typename... Ar
 decltype(auto) dispatchTypeOr(TypeId id, TypeList<Tags...> list, Fallback && fallback, Callback && callback, Args &&... args)
 {
     return detail::dispatchImpl(
-        id, list, std::forward<Fallback>(fallback), std::forward<Callback>(callback),
-        std::forward_as_tuple(std::forward<Args>(args)...));
+        id, list, std::forward<Fallback>(fallback), std::forward<Callback>(callback), std::forward_as_tuple(std::forward<Args>(args)...));
 }
 
 } // namespace arrow

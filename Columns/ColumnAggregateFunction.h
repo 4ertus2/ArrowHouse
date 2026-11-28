@@ -19,7 +19,10 @@ public:
     static constexpr const char * FAMILY_NAME = "aggregate_function";
 
     DataTypeAggregateFunction(const AggregateFunctionPtr & function_, const DataTypes & argument_types_, const Array & parameters_)
-        : arrow::ExtensionType(arrow::uint64()), function(function_), argument_types(argument_types_), parameters(parameters_)
+        : arrow::ExtensionType(arrow::uint64())
+        , function(function_)
+        , argument_types(argument_types_)
+        , parameters(parameters_)
     {
     }
 
@@ -90,12 +93,14 @@ private:
 
 public:
     ColumnAggregateFunction(const std::shared_ptr<DataTypeAggregateFunction> & data_type)
-        : arrow::ExtensionArray(data_type, *arrow::MakeArrayOfNull(arrow::uint64(), 0)), func(data_type->getFunction())
+        : arrow::ExtensionArray(data_type, *arrow::MakeArrayOfNull(arrow::uint64(), 0))
+        , func(data_type->getFunction())
     {
     }
 
     explicit ColumnAggregateFunction(const std::shared_ptr<arrow::ArrayData> & data)
-        : arrow::ExtensionArray(data), func(std::static_pointer_cast<DataTypeAggregateFunction>(data->type)->getFunction())
+        : arrow::ExtensionArray(data)
+        , func(std::static_pointer_cast<DataTypeAggregateFunction>(data->type)->getFunction())
     {
     }
 
@@ -121,7 +126,8 @@ class MutableColumnAggregateFunction final : public arrow::UInt64Builder
 public:
     MutableColumnAggregateFunction(
         const std::shared_ptr<DataTypeAggregateFunction> & data_type_, arrow::MemoryPool * pool = arrow::default_memory_pool())
-        : arrow::UInt64Builder(pool), data_type(data_type_)
+        : arrow::UInt64Builder(pool)
+        , data_type(data_type_)
     {
         /// The finished array carries the extension data type, while the
         /// storage layout is plain uint64 aggregate state pointers.
@@ -135,10 +141,7 @@ public:
     arrow::Status AppendEmptyValue() override { return arrow::Status(arrow::StatusCode::NotImplemented, __FUNCTION__); }
     arrow::Status AppendEmptyValues(int64_t) override { return arrow::Status(arrow::StatusCode::NotImplemented, __FUNCTION__); }
 
-    arrow::Status FinishInternal(std::shared_ptr<arrow::ArrayData> * out) override
-    {
-        return arrow::ArrayBuilder::FinishInternal(out);
-    }
+    arrow::Status FinishInternal(std::shared_ptr<arrow::ArrayData> * out) override { return arrow::ArrayBuilder::FinishInternal(out); }
 
     arrow::UInt64Builder & getData() { return static_cast<arrow::UInt64Builder &>(*this); }
 
@@ -164,7 +167,9 @@ class MutableColumnAggregateFunction final : public arrow::ArrayBuilder
 public:
     MutableColumnAggregateFunction(
         const std::shared_ptr<DataTypeAggregateFunction> & data_type_, arrow::MemoryPool * pool = arrow::default_memory_pool())
-        : arrow::ArrayBuilder(pool), data_type(data_type_), builder(std::make_shared<arrow::UInt64Builder>(pool))
+        : arrow::ArrayBuilder(pool)
+        , data_type(data_type_)
+        , builder(std::make_shared<arrow::UInt64Builder>(pool))
     {
     }
 

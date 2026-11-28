@@ -5,8 +5,8 @@
 #pragma once
 #include "arrow_clickhouse_types.h"
 
-#include "AggregationCommon.h"
 #include <Common/HashTable/HashTableKeyHolder.h>
+#include "AggregationCommon.h"
 
 namespace AH
 {
@@ -44,7 +44,10 @@ struct LastElementCache
     bool check(const Value & value_) { return !empty && value == value_; }
 
     template <typename Key>
-    bool check(const Key & key) { return !empty && value.first == key; }
+    bool check(const Key & key)
+    {
+        return !empty && value.first == key;
+    }
 };
 
 template <typename Data>
@@ -62,7 +65,11 @@ class EmplaceResultImpl
 
 public:
     EmplaceResultImpl(Mapped & value_, Mapped & cached_value_, bool inserted_)
-            : value(value_), cached_value(cached_value_), inserted(inserted_) {}
+        : value(value_)
+        , cached_value(cached_value_)
+        , inserted(inserted_)
+    {
+    }
 
     bool isInserted() const { return inserted; }
     auto & getMapped() const { return value; }
@@ -80,7 +87,10 @@ class EmplaceResultImpl<void>
     bool inserted;
 
 public:
-    explicit EmplaceResultImpl(bool inserted_) : inserted(inserted_) {}
+    explicit EmplaceResultImpl(bool inserted_)
+        : inserted(inserted_)
+    {
+    }
     bool isInserted() const { return inserted; }
 };
 
@@ -92,7 +102,10 @@ class FindResultImplBase
     bool found;
 
 public:
-    explicit FindResultImplBase(bool found_) : found(found_) {}
+    explicit FindResultImplBase(bool found_)
+        : found(found_)
+    {
+    }
     bool isFound() const { return found; }
 };
 
@@ -101,17 +114,21 @@ class FindResultImplOffsetBase
 {
 public:
     constexpr static bool has_offset = need_offset;
-    explicit FindResultImplOffsetBase(size_t /* off */) {}
+    explicit FindResultImplOffsetBase(size_t /* off */) { }
 };
 
 template <>
 class FindResultImplOffsetBase<true>
 {
     size_t offset;
+
 public:
     constexpr static bool has_offset = true;
 
-    explicit FindResultImplOffsetBase(size_t off) : offset(off) {}
+    explicit FindResultImplOffsetBase(size_t off)
+        : offset(off)
+    {
+    }
     ALWAYS_INLINE size_t getOffset() const { return offset; }
 };
 
@@ -122,11 +139,17 @@ class FindResultImpl : public FindResultImplBase, public FindResultImplOffsetBas
 
 public:
     FindResultImpl()
-        : FindResultImplBase(false), FindResultImplOffsetBase<need_offset>(0)
-    {}
+        : FindResultImplBase(false)
+        , FindResultImplOffsetBase<need_offset>(0)
+    {
+    }
 
     FindResultImpl(Mapped * value_, bool found_, size_t off)
-        : FindResultImplBase(found_), FindResultImplOffsetBase<need_offset>(off), value(value_) {}
+        : FindResultImplBase(found_)
+        , FindResultImplOffsetBase<need_offset>(off)
+        , value(value_)
+    {
+    }
     Mapped & getMapped() const { return *value; }
 };
 
@@ -134,7 +157,11 @@ template <bool need_offset>
 class FindResultImpl<void, need_offset> : public FindResultImplBase, public FindResultImplOffsetBase<need_offset>
 {
 public:
-    FindResultImpl(bool found_, size_t off) : FindResultImplBase(found_), FindResultImplOffsetBase<need_offset>(off) {}
+    FindResultImpl(bool found_, size_t off)
+        : FindResultImplBase(found_)
+        , FindResultImplOffsetBase<need_offset>(off)
+    {
+    }
 };
 
 template <typename Derived, typename Value, typename Mapped, bool consecutive_keys_optimization, bool need_offset = false>
@@ -292,10 +319,14 @@ protected:
 
 
 template <typename T>
-struct MappedCache : public PaddedPODArray<T> {};
+struct MappedCache : public PaddedPODArray<T>
+{
+};
 
 template <>
-struct MappedCache<void> {};
+struct MappedCache<void>
+{
+};
 
 
 /// This class is designed to provide the functionality that is required for
@@ -321,10 +352,7 @@ protected:
     /// Return the columns which actually contain the values of the keys.
     /// For a given key column, if it is nullable, we return its nested
     /// column. Otherwise we return the key column itself.
-    inline const ColumnRawPtrs & getActualColumns() const
-    {
-        return actual_columns;
-    }
+    inline const ColumnRawPtrs & getActualColumns() const { return actual_columns; }
 
     /// Create a bitmap that indicates whether, for a particular row,
     /// a key column bears a null value or not.
@@ -355,7 +383,10 @@ template <typename Key>
 class BaseStateKeysFixed<Key, false>
 {
 protected:
-    BaseStateKeysFixed(const ColumnRawPtrs & columns) : actual_columns(columns) {}
+    BaseStateKeysFixed(const ColumnRawPtrs & columns)
+        : actual_columns(columns)
+    {
+    }
 
     const ColumnRawPtrs & getActualColumns() const { return actual_columns; }
 

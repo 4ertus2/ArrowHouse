@@ -80,11 +80,11 @@ public:
             value_type_id,
             CountDistinctTypeIds{},
             [] {},
-            [&](auto traits) {
+            [&](auto traits)
+            {
                 using Traits = decltype(traits);
                 if constexpr (
-                    Traits::id == arrow::Type::STRING || Traits::id == arrow::Type::BINARY
-                    || Traits::id == arrow::Type::FIXED_SIZE_BINARY)
+                    Traits::id == arrow::Type::STRING || Traits::id == arrow::Type::BINARY || Traits::id == arrow::Type::FIXED_SIZE_BINARY)
                 {
 #ifdef AH_USE_NANOARROW
                     auto typed = std::dynamic_pointer_cast<arrow::StringLikeScalar>(value);
@@ -119,11 +119,7 @@ public:
     }
 
     void addBatchSinglePlace(
-        size_t row_begin,
-        size_t row_end,
-        AggregateDataPtr __restrict place,
-        const IColumn ** columns,
-        Arena * arena) const override
+        size_t row_begin, size_t row_end, AggregateDataPtr __restrict place, const IColumn ** columns, Arena * arena) const override
     {
         for (size_t row = row_begin; row < row_end; ++row)
             add(place, columns, row, arena);
@@ -141,16 +137,17 @@ public:
     void insertResultInto(AggregateDataPtr __restrict place, MutableColumn & to, Arena *) const override
     {
         const auto & state = data(place);
-        assert_cast<MutableColumnUInt64 &>(to)
-            .Append(state.numbers.size() + state.signed_numbers.size() + state.strings.size())
-            .ok();
+        assert_cast<MutableColumnUInt64 &>(to).Append(state.numbers.size() + state.signed_numbers.size() + state.strings.size()).ok();
     }
 };
 
 class WrappedCountDistinct final : public ArrowAggregateFunctionWrapper
 {
 public:
-    explicit WrappedCountDistinct(std::string name) : ArrowAggregateFunctionWrapper(std::move(name)) {}
+    explicit WrappedCountDistinct(std::string name)
+        : ArrowAggregateFunctionWrapper(std::move(name))
+    {
+    }
 
     AggregateFunctionPtr getHouseFunction(const DataTypes & argument_types) const override
     {
@@ -161,9 +158,7 @@ public:
             argument_types[0]->id(),
             CountDistinctTypeIds{},
             []() -> AggregateFunctionPtr { return {}; },
-            [&](auto) -> AggregateFunctionPtr {
-                return std::make_shared<AggregateFunctionCountDistinct>(argument_types);
-            });
+            [&](auto) -> AggregateFunctionPtr { return std::make_shared<AggregateFunctionCountDistinct>(argument_types); });
     }
 };
 

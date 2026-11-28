@@ -1,7 +1,7 @@
 #pragma once
 
-#include <DataStreams/IBlockInputStream.h>
 #include <SsaProgram.h>
+#include <DataStreams/IBlockInputStream.h>
 
 namespace AH
 {

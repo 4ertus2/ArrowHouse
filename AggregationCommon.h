@@ -42,18 +42,7 @@ namespace
 template <typename T>
 constexpr auto getBitmapSize()
 {
-    return
-        (sizeof(T) == 32) ?
-            4 :
-        (sizeof(T) == 16) ?
-            2 :
-        ((sizeof(T) == 8) ?
-            1 :
-        ((sizeof(T) == 4) ?
-            1 :
-        ((sizeof(T) == 2) ?
-            1 :
-        0)));
+    return (sizeof(T) == 32) ? 4 : (sizeof(T) == 16) ? 2 : ((sizeof(T) == 8) ? 1 : ((sizeof(T) == 4) ? 1 : ((sizeof(T) == 2) ? 1 : 0)));
 }
 
 template <typename DataType>
@@ -96,9 +85,8 @@ static inline size_t ALWAYS_INLINE switchPackFixedKey(char * __restrict bytes, c
         column->type_id(),
         FixedKeyTypeIds{},
         [&]() -> size_t { return packFixedStringKey(bytes, column, row); },
-        [](auto traits, char * dst, const IColumn * col, size_t r) -> size_t {
-            return packFixedKey<typename decltype(traits)::Type>(dst, col, r);
-        },
+        [](auto traits, char * dst, const IColumn * col, size_t r) -> size_t
+        { return packFixedKey<typename decltype(traits)::Type>(dst, col, r); },
         bytes,
         column,
         row);
@@ -109,8 +97,7 @@ static inline size_t ALWAYS_INLINE switchPackFixedKey(char * __restrict bytes, c
 /// Pack into a binary blob of type T a set of fixed-size keys. Granted that all the keys fit into the
 /// binary blob, they are disposed in it consecutively.
 template <typename T>
-static inline T ALWAYS_INLINE packFixed(
-    size_t i, size_t keys_size, const ColumnRawPtrs & key_columns)
+static inline T ALWAYS_INLINE packFixed(size_t i, size_t keys_size, const ColumnRawPtrs & key_columns)
 {
     T key{};
     char * bytes = reinterpret_cast<char *>(&key);
@@ -130,8 +117,7 @@ using KeysNullMap = std::array<UInt8, getBitmapSize<T>()>;
 
 /// Similar as above but supports nullable values.
 template <typename T>
-static inline T ALWAYS_INLINE packFixed(
-    size_t i, size_t keys_size, const ColumnRawPtrs & key_columns, const KeysNullMap<T> & bitmap)
+static inline T ALWAYS_INLINE packFixed(size_t i, size_t keys_size, const ColumnRawPtrs & key_columns, const KeysNullMap<T> & bitmap)
 {
     union
     {
@@ -190,8 +176,8 @@ static inline UInt128 ALWAYS_INLINE hash128(size_t row, size_t keys_size, const 
 
 /** Serialize keys into a continuous chunk of memory.
   */
-static inline StringRef ALWAYS_INLINE serializeKeysToPoolContiguous(
-    size_t row, size_t keys_size, const ColumnRawPtrs & key_columns, Arena & pool)
+static inline StringRef ALWAYS_INLINE
+serializeKeysToPoolContiguous(size_t row, size_t keys_size, const ColumnRawPtrs & key_columns, Arena & pool)
 {
     const char * begin = nullptr;
 

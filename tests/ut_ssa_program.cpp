@@ -6,11 +6,11 @@
 
 #include <gtest/gtest.h>
 
+#include <SsaProgram.h>
 #include <AggregateFunctions/AggregateFunctionCount.h>
 #include <AggregateFunctions/AggregateFunctionMinMaxAny.h>
 #include <AggregateFunctions/AggregateFunctionSum.h>
 #include <AggregateFunctions/AggregateFunctionWrapper.h>
-#include <SsaProgram.h>
 
 namespace AH
 {
@@ -81,10 +81,7 @@ Block MakeBlock(arrow::FieldVector fields, arrow::ArrayVector columns)
     return arrow::RecordBatch::Make(std::make_shared<arrow::Schema>(std::move(fields)), rows, std::move(columns));
 }
 
-Program MakeProgram(std::shared_ptr<ProgramStep> step)
-{
-    return Program(std::vector<std::shared_ptr<ProgramStep>>{std::move(step)});
-}
+Program MakeProgram(std::shared_ptr<ProgramStep> step) { return Program(std::vector<std::shared_ptr<ProgramStep>>{std::move(step)}); }
 
 }
 
@@ -92,9 +89,7 @@ TEST(SsaProgram, AssignConstantAndProject)
 {
     RegisterSsaFunctions();
 
-    auto batch = MakeBlock(
-        {std::make_shared<arrow::Field>("x", arrow::int16())},
-        {MakeInt16({1, 2, 3, 4})});
+    auto batch = MakeBlock({std::make_shared<arrow::Field>("x", arrow::int16())}, {MakeInt16({1, 2, 3, 4})});
 
     auto step = std::make_shared<ProgramStep>();
     step->assignes = {Assign("k", int64_t(7))};

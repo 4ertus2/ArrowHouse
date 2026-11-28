@@ -24,11 +24,14 @@ std::once_flag init_once;
 
 void initializeCompute()
 {
-    std::call_once(init_once, [] {
-        auto status = arrow::compute::Initialize();
-        if (!status.ok())
-            throw std::runtime_error(status.ToString());
-    });
+    std::call_once(
+        init_once,
+        []
+        {
+            auto status = arrow::compute::Initialize();
+            if (!status.ok())
+                throw std::runtime_error(status.ToString());
+        });
 }
 
 /// Real compute kernels expect array and scalar arguments to have a common
@@ -65,8 +68,7 @@ arrow::Result<std::vector<arrow::Datum>> normalizeArguments(std::vector<arrow::D
 /// timestamp[s] rather than a bare integer.
 arrow::Datum toTimestampSeconds(const arrow::Datum & datum)
 {
-    if (datum.is_array() && datum.array() && datum.array()->type
-        && datum.array()->type->id() == arrow::Type::INT64)
+    if (datum.is_array() && datum.array() && datum.array()->type && datum.array()->type->id() == arrow::Type::INT64)
     {
         auto casted = arrow::compute::Cast(datum, arrow::timestamp(arrow::TimeUnit::SECOND));
         if (casted.ok())
@@ -77,11 +79,16 @@ arrow::Datum toTimestampSeconds(const arrow::Datum & datum)
 
 arrow::compute::CalendarUnit calendarUnit(const std::string & unit)
 {
-    if (unit == "second") return arrow::compute::CalendarUnit::SECOND;
-    if (unit == "hour") return arrow::compute::CalendarUnit::HOUR;
-    if (unit == "day") return arrow::compute::CalendarUnit::DAY;
-    if (unit == "month") return arrow::compute::CalendarUnit::MONTH;
-    if (unit == "year") return arrow::compute::CalendarUnit::YEAR;
+    if (unit == "second")
+        return arrow::compute::CalendarUnit::SECOND;
+    if (unit == "hour")
+        return arrow::compute::CalendarUnit::HOUR;
+    if (unit == "day")
+        return arrow::compute::CalendarUnit::DAY;
+    if (unit == "month")
+        return arrow::compute::CalendarUnit::MONTH;
+    if (unit == "year")
+        return arrow::compute::CalendarUnit::YEAR;
     return arrow::compute::CalendarUnit::MINUTE;
 }
 
@@ -90,27 +97,20 @@ std::shared_ptr<arrow::compute::FunctionOptions> makeOptions(const ComputeOption
     switch (options.kind)
     {
         case ComputeOptionsKind::MatchSubstring:
-            return std::make_shared<arrow::compute::MatchSubstringOptions>(
-                options.pattern, options.ignore_case);
+            return std::make_shared<arrow::compute::MatchSubstringOptions>(options.pattern, options.ignore_case);
         case ComputeOptionsKind::SetLookup:
             if (!options.value_set)
                 return nullptr;
-            return std::make_shared<arrow::compute::SetLookupOptions>(
-                arrow::Datum(options.value_set));
+            return std::make_shared<arrow::compute::SetLookupOptions>(arrow::Datum(options.value_set));
         case ComputeOptionsKind::RoundTemporal:
-            return std::make_shared<arrow::compute::RoundTemporalOptions>(
-                options.multiple, calendarUnit(options.unit));
-        default:
-            return nullptr;
+            return std::make_shared<arrow::compute::RoundTemporalOptions>(options.multiple, calendarUnit(options.unit));
+        default: return nullptr;
     }
 }
 
 } // namespace
 
-arrow::Result<arrow::Datum> executeScalar(
-    const std::string & name,
-    const std::vector<arrow::Datum> & args,
-    const ComputeOptions & options)
+arrow::Result<arrow::Datum> executeScalar(const std::string & name, const std::vector<arrow::Datum> & args, const ComputeOptions & options)
 {
     initializeCompute();
 

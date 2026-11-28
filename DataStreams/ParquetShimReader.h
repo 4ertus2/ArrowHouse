@@ -17,9 +17,7 @@ class ParquetShimReader
 {
 public:
     explicit ParquetShimReader(
-        std::string path,
-        const std::vector<int> & row_group_indices = {},
-        const std::vector<int> & column_indices = {});
+        std::string path, const std::vector<int> & row_group_indices = {}, const std::vector<int> & column_indices = {});
 
     const Header & schema() const { return schema_; }
 

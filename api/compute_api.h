@@ -75,7 +75,8 @@ struct MatchSubstringOptions : public FunctionOptions
 {
     MatchSubstringOptions() = default;
     explicit MatchSubstringOptions(std::string pattern_, bool ignore_case_ = false)
-        : pattern(std::move(pattern_)), ignore_case(ignore_case_)
+        : pattern(std::move(pattern_))
+        , ignore_case(ignore_case_)
     {
     }
 
@@ -85,7 +86,10 @@ struct MatchSubstringOptions : public FunctionOptions
 
 struct SetLookupOptions : public FunctionOptions
 {
-    explicit SetLookupOptions(std::shared_ptr<Array> value_set_) : value_set(std::move(value_set_)) {}
+    explicit SetLookupOptions(std::shared_ptr<Array> value_set_)
+        : value_set(std::move(value_set_))
+    {
+    }
 
     std::shared_ptr<Array> value_set;
     bool invert = false;
@@ -94,7 +98,11 @@ struct SetLookupOptions : public FunctionOptions
 struct RoundTemporalOptions : public FunctionOptions
 {
     RoundTemporalOptions() = default;
-    explicit RoundTemporalOptions(int multiple_, std::string unit_) : multiple(multiple_), unit(std::move(unit_)) {}
+    explicit RoundTemporalOptions(int multiple_, std::string unit_)
+        : multiple(multiple_)
+        , unit(std::move(unit_))
+    {
+    }
 
     int multiple = 1;
     std::string unit = "minute";
@@ -103,15 +111,18 @@ struct RoundTemporalOptions : public FunctionOptions
 class Function
 {
 public:
-    Function(std::string name, Arity arity) : name_(std::move(name)), arity_(arity) {}
+    Function(std::string name, Arity arity)
+        : name_(std::move(name))
+        , arity_(arity)
+    {
+    }
     virtual ~Function() = default;
 
     const std::string & name() const { return name_; }
     const Arity & arity() const { return arity_; }
     virtual std::string kind() const { return "aggregate"; }
 
-    virtual Result<Datum> Execute(
-        const std::vector<Datum> & args, const FunctionOptions * options, ExecContext * ctx) const
+    virtual Result<Datum> Execute(const std::vector<Datum> & args, const FunctionOptions * options, ExecContext * ctx) const
     {
         return Status::NotImplemented(std::string("Function::Execute not implemented for '") + name_ + "'");
     }
@@ -126,19 +137,23 @@ private:
 class ScalarFunction : public Function
 {
 public:
-    ScalarFunction(std::string name, Arity arity) : Function(std::move(name), arity) {}
+    ScalarFunction(std::string name, Arity arity)
+        : Function(std::move(name), arity)
+    {
+    }
 
     std::string kind() const override { return "scalar"; }
 
-    Result<Datum> Execute(
-        const std::vector<Datum> & args, const FunctionOptions * options, ExecContext * ctx) const override;
+    Result<Datum> Execute(const std::vector<Datum> & args, const FunctionOptions * options, ExecContext * ctx) const override;
 };
 
 class ScalarAggregateFunction : public Function
 {
 public:
     ScalarAggregateFunction(
-        std::string name, Arity arity, std::vector<std::shared_ptr<Field>> param_data_type = {},
+        std::string name,
+        Arity arity,
+        std::vector<std::shared_ptr<Field>> param_data_type = {},
         const FunctionOptions * default_options = nullptr)
         : Function(std::move(name), arity)
         , param_data_type_(std::move(param_data_type))
@@ -205,10 +220,7 @@ inline FunctionRegistry * GetFunctionRegistry()
 }
 
 inline Result<Datum> CallFunction(
-    const std::string & name,
-    const std::vector<Datum> & args,
-    const FunctionOptions * options = nullptr,
-    ExecContext * ctx = nullptr)
+    const std::string & name, const std::vector<Datum> & args, const FunctionOptions * options = nullptr, ExecContext * ctx = nullptr)
 {
     auto function = GetFunctionRegistry()->GetFunction(name);
     if (!function.ok())

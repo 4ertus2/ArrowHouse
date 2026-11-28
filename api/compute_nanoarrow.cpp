@@ -76,24 +76,41 @@ DataTypePtr shimType(int type_id)
         static_cast<TypeId>(type_id),
         ComputeTypeIds{},
         []() -> DataTypePtr { return nullptr; },
-        [](auto traits) -> DataTypePtr {
+        [](auto traits) -> DataTypePtr
+        {
             constexpr Type id = decltype(traits)::id;
-            if constexpr (id == Type::BOOL) return boolean();
-            else if constexpr (id == Type::UINT8) return uint8();
-            else if constexpr (id == Type::INT8) return int8();
-            else if constexpr (id == Type::UINT16) return uint16();
-            else if constexpr (id == Type::INT16) return int16();
-            else if constexpr (id == Type::UINT32) return uint32();
-            else if constexpr (id == Type::INT32) return int32();
-            else if constexpr (id == Type::UINT64) return uint64();
-            else if constexpr (id == Type::INT64) return int64();
-            else if constexpr (id == Type::FLOAT) return float32();
-            else if constexpr (id == Type::DOUBLE) return float64();
-            else if constexpr (id == Type::STRING) return utf8();
-            else if constexpr (id == Type::BINARY) return binary();
-            else if constexpr (id == Type::TIMESTAMP) return timestamp();
-            else if constexpr (id == Type::DURATION) return duration();
-            else return nullptr;
+            if constexpr (id == Type::BOOL)
+                return boolean();
+            else if constexpr (id == Type::UINT8)
+                return uint8();
+            else if constexpr (id == Type::INT8)
+                return int8();
+            else if constexpr (id == Type::UINT16)
+                return uint16();
+            else if constexpr (id == Type::INT16)
+                return int16();
+            else if constexpr (id == Type::UINT32)
+                return uint32();
+            else if constexpr (id == Type::INT32)
+                return int32();
+            else if constexpr (id == Type::UINT64)
+                return uint64();
+            else if constexpr (id == Type::INT64)
+                return int64();
+            else if constexpr (id == Type::FLOAT)
+                return float32();
+            else if constexpr (id == Type::DOUBLE)
+                return float64();
+            else if constexpr (id == Type::STRING)
+                return utf8();
+            else if constexpr (id == Type::BINARY)
+                return binary();
+            else if constexpr (id == Type::TIMESTAMP)
+                return timestamp();
+            else if constexpr (id == Type::DURATION)
+                return duration();
+            else
+                return nullptr;
         });
 }
 
@@ -134,7 +151,8 @@ std::shared_ptr<Scalar> shimScalar(const RawScalar & raw)
         static_cast<TypeId>(raw.type_id),
         RawScalarTypeIds{},
         []() -> std::shared_ptr<Scalar> { return nullptr; },
-        [&](auto traits) -> std::shared_ptr<Scalar> {
+        [&](auto traits) -> std::shared_ptr<Scalar>
+        {
             constexpr Type id = decltype(traits)::id;
             if constexpr (id == Type::STRING)
                 return std::make_shared<StringScalar>(raw.bytes);
@@ -169,12 +187,10 @@ arrow::Status scalarToRaw(const std::shared_ptr<Scalar> & scalar, RawScalar * ou
     if (!scalar->is_valid())
         return Status::OK();
 
-    if (encodeScalar<BooleanScalar>(scalar, out) || encodeScalar<UInt8Scalar>(scalar, out)
-        || encodeScalar<Int8Scalar>(scalar, out) || encodeScalar<UInt16Scalar>(scalar, out)
-        || encodeScalar<Int16Scalar>(scalar, out) || encodeScalar<UInt32Scalar>(scalar, out)
-        || encodeScalar<Int32Scalar>(scalar, out) || encodeScalar<UInt64Scalar>(scalar, out)
-        || encodeScalar<Int64Scalar>(scalar, out) || encodeScalar<FloatScalar>(scalar, out)
-        || encodeScalar<DoubleScalar>(scalar, out))
+    if (encodeScalar<BooleanScalar>(scalar, out) || encodeScalar<UInt8Scalar>(scalar, out) || encodeScalar<Int8Scalar>(scalar, out)
+        || encodeScalar<UInt16Scalar>(scalar, out) || encodeScalar<Int16Scalar>(scalar, out) || encodeScalar<UInt32Scalar>(scalar, out)
+        || encodeScalar<Int32Scalar>(scalar, out) || encodeScalar<UInt64Scalar>(scalar, out) || encodeScalar<Int64Scalar>(scalar, out)
+        || encodeScalar<FloatScalar>(scalar, out) || encodeScalar<DoubleScalar>(scalar, out))
         return Status::OK();
 
     if (auto string = std::dynamic_pointer_cast<StringLikeScalar>(scalar))
@@ -225,8 +241,7 @@ arrow::Status optionsToRaw(const ComputeOptions & options, RawOptions * out, Raw
             out->multiple = options.multiple;
             out->unit = options.unit;
             break;
-        default:
-            break;
+        default: break;
     }
     return Status::OK();
 }
@@ -261,10 +276,7 @@ arrow::Result<arrow::Datum> resultFromRaw(RawResult & raw)
 
 } // namespace
 
-arrow::Result<arrow::Datum> executeScalar(
-    const std::string & name,
-    const std::vector<arrow::Datum> & args,
-    const ComputeOptions & options)
+arrow::Result<arrow::Datum> executeScalar(const std::string & name, const std::vector<arrow::Datum> & args, const ComputeOptions & options)
 {
     RawKeepAlive keepalive;
     std::vector<RawDatum> raw_args;
@@ -284,12 +296,9 @@ arrow::Result<arrow::Datum> executeScalar(
         return status;
 
     RawResultGuard guard;
-    if (NanoToArrowCompute::CallFunction(
-            name.c_str(), raw_args.data(), raw_args.size(), &raw_options, guard.get())
-        != 0)
+    if (NanoToArrowCompute::CallFunction(name.c_str(), raw_args.data(), raw_args.size(), &raw_options, guard.get()) != 0)
     {
-        const std::string message =
-            guard.value().error ? guard.value().error : "Compute bridge failed";
+        const std::string message = guard.value().error ? guard.value().error : "Compute bridge failed";
         return Status::ExecutionError(message);
     }
     return resultFromRaw(guard.value());

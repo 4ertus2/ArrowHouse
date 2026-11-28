@@ -1,5 +1,6 @@
 #pragma once
 
+#include <SsaProgram.h>
 #include <DataStreams/AggregatingBlockInputStream.h>
 #include <DataStreams/BlocksListBlockInputStream.h>
 #include <DataStreams/IBlockInputStream.h>
@@ -10,7 +11,6 @@
 #include <DataStreams/ParquetRaw.h>
 #include <DataStreams/ProgramBlockInputStream.h>
 #include <DataStreams/TopNBlockInputStream.h>
-#include <SsaProgram.h>
 
 #include <arrow/api.h>
 
@@ -19,8 +19,8 @@
 #include <cstddef>
 #include <cstdlib>
 #include <filesystem>
-#include <iomanip>
 #include <fstream>
+#include <iomanip>
 #include <limits>
 #include <map>
 #include <mutex>
@@ -108,10 +108,7 @@ inline std::vector<int> resolveColumnIndices(const ParquetRaw::Reader & reader, 
 
 /// Stream Parquet row groups through parallel ParquetBlockInputStreams. The
 /// bounded queue keeps memory flat while downstream operators consume blocks.
-inline InputStreamPtr makeParquetSource(
-    const std::string & path,
-    const std::vector<std::string> & columns,
-    size_t max_threads)
+inline InputStreamPtr makeParquetSource(const std::string & path, const std::vector<std::string> & columns, size_t max_threads)
 {
     ParquetRaw::Reader reader(path);
     std::vector<int> row_groups = reader.row_groups();
@@ -302,39 +299,30 @@ inline std::shared_ptr<ProgramStep> stepWithProjection(std::vector<std::string> 
     return step;
 }
 
-inline Program programOf(std::vector<std::shared_ptr<ProgramStep>> steps)
-{
-    return Program(std::move(steps));
-}
+inline Program programOf(std::vector<std::shared_ptr<ProgramStep>> steps) { return Program(std::move(steps)); }
 
 inline AggregateDescription makeAggregateDescription(const Header & header, const AggregationSpec & spec)
 {
     switch (spec.kind)
     {
-        case AggregationKind::Count:
-            return MakeCountDescription(spec.name);
-        case AggregationKind::Sum:
-        {
+        case AggregationKind::Count: return MakeCountDescription(spec.name);
+        case AggregationKind::Sum: {
             const int column = fieldIndex(header, spec.argument);
             return MakeSumDescription(header->field(column)->type(), static_cast<uint32_t>(column), spec.name);
         }
-        case AggregationKind::Avg:
-        {
+        case AggregationKind::Avg: {
             const int column = fieldIndex(header, spec.argument);
             return MakeAvgDescription(header->field(column)->type(), static_cast<uint32_t>(column), spec.name);
         }
-        case AggregationKind::Min:
-        {
+        case AggregationKind::Min: {
             const int column = fieldIndex(header, spec.argument);
             return MakeMinMaxAnyDescription("ch.min", header->field(column)->type(), static_cast<uint32_t>(column), spec.name);
         }
-        case AggregationKind::Max:
-        {
+        case AggregationKind::Max: {
             const int column = fieldIndex(header, spec.argument);
             return MakeMinMaxAnyDescription("ch.max", header->field(column)->type(), static_cast<uint32_t>(column), spec.name);
         }
-        case AggregationKind::CountDistinct:
-        {
+        case AggregationKind::CountDistinct: {
             const int column = fieldIndex(header, spec.argument);
             return MakeCountDistinctDescription(header->field(column)->type(), static_cast<uint32_t>(column), spec.name);
         }
@@ -537,15 +525,12 @@ inline std::string cellToString(const Block & block, size_t column, int64_t row)
         case arrow::Type::INT32:
         case arrow::Type::UINT32:
         case arrow::Type::INT64:
-        case arrow::Type::UINT64:
-        {
+        case arrow::Type::UINT64: {
             std::ostringstream out;
             switch (id)
             {
-#define AH_CELL_NUMERIC(TYPE_ID, ARRAY_TYPE)                                                                           \
-    case arrow::Type::TYPE_ID:                                                                                          \
-        out << static_cast<const arrow::ARRAY_TYPE &>(array).Value(row);                                                \
-        break
+#define AH_CELL_NUMERIC(TYPE_ID, ARRAY_TYPE) \
+    case arrow::Type::TYPE_ID: out << static_cast<const arrow::ARRAY_TYPE &>(array).Value(row); break
 
                 AH_CELL_NUMERIC(BOOL, BooleanArray);
                 AH_CELL_NUMERIC(INT8, Int8Array);
@@ -562,8 +547,7 @@ inline std::string cellToString(const Block & block, size_t column, int64_t row)
             return out.str();
         }
         case arrow::Type::FLOAT:
-        case arrow::Type::DOUBLE:
-        {
+        case arrow::Type::DOUBLE: {
             std::ostringstream out;
             out << std::setprecision(17);
             if (id == arrow::Type::FLOAT)
@@ -572,14 +556,10 @@ inline std::string cellToString(const Block & block, size_t column, int64_t row)
                 out << static_cast<const arrow::DoubleArray &>(array).Value(row);
             return out.str();
         }
-        case arrow::Type::STRING:
-            return std::string(static_cast<const arrow::StringArray &>(array).GetView(row));
-        case arrow::Type::BINARY:
-            return std::string(static_cast<const arrow::BinaryArray &>(array).GetView(row));
-        case arrow::Type::TIMESTAMP:
-            return std::to_string(static_cast<const arrow::TimestampArray &>(array).Value(row));
-        default:
-            throw std::runtime_error("Cannot convert column type " + array.type()->ToString() + " to string");
+        case arrow::Type::STRING: return std::string(static_cast<const arrow::StringArray &>(array).GetView(row));
+        case arrow::Type::BINARY: return std::string(static_cast<const arrow::BinaryArray &>(array).GetView(row));
+        case arrow::Type::TIMESTAMP: return std::to_string(static_cast<const arrow::TimestampArray &>(array).Value(row));
+        default: throw std::runtime_error("Cannot convert column type " + array.type()->ToString() + " to string");
     }
 }
 

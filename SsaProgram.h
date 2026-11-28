@@ -8,9 +8,9 @@
 
 #include <AggregateFunctions/IAggregateFunction.h>
 
+#include <arrow_clickhouse_types.h>
 #include <api/compute_api.h>
 #include <arrow/api.h>
-#include <arrow_clickhouse_types.h>
 
 namespace AH
 {
@@ -108,10 +108,7 @@ inline const char * toString(Aggregate op) { return getFunctionName(op); }
 /// Id of the in-tree aggregate implementation used by an SSA aggregate.
 AggFunctionId getAggregateFunctionId(Aggregate op);
 
-inline const char * getHouseGroupByName()
-{
-    return "ch.group_by";
-}
+inline const char * getHouseGroupByName() { return "ch.group_by"; }
 
 Operation validateOperation(Operation op, uint32_t argsSize);
 
@@ -119,15 +116,14 @@ class Assign
 {
 public:
     Assign(const std::string & name_, Operation op, std::vector<std::string> && args)
-        : name(name_), operation(validateOperation(op, static_cast<uint32_t>(args.size()))), arguments(std::move(args))
+        : name(name_)
+        , operation(validateOperation(op, static_cast<uint32_t>(args.size())))
+        , arguments(std::move(args))
     {
     }
 
     Assign(
-        const std::string & name_,
-        Operation op,
-        std::vector<std::string> && args,
-        std::shared_ptr<api::compute::FunctionOptions> funcOpts)
+        const std::string & name_, Operation op, std::vector<std::string> && args, std::shared_ptr<api::compute::FunctionOptions> funcOpts)
         : name(name_)
         , operation(validateOperation(op, static_cast<uint32_t>(args.size())))
         , arguments(std::move(args))
@@ -136,47 +132,69 @@ public:
     }
 
     explicit Assign(const std::string & name_, bool value)
-        : name(name_), operation(Operation::Constant), constant(std::make_shared<arrow::BooleanScalar>(value))
+        : name(name_)
+        , operation(Operation::Constant)
+        , constant(std::make_shared<arrow::BooleanScalar>(value))
     {
     }
     explicit Assign(const std::string & name_, int16_t value)
-        : name(name_), operation(Operation::Constant), constant(std::make_shared<arrow::Int16Scalar>(value))
+        : name(name_)
+        , operation(Operation::Constant)
+        , constant(std::make_shared<arrow::Int16Scalar>(value))
     {
     }
     explicit Assign(const std::string & name_, uint16_t value)
-        : name(name_), operation(Operation::Constant), constant(std::make_shared<arrow::UInt16Scalar>(value))
+        : name(name_)
+        , operation(Operation::Constant)
+        , constant(std::make_shared<arrow::UInt16Scalar>(value))
     {
     }
     explicit Assign(const std::string & name_, int32_t value)
-        : name(name_), operation(Operation::Constant), constant(std::make_shared<arrow::Int32Scalar>(value))
+        : name(name_)
+        , operation(Operation::Constant)
+        , constant(std::make_shared<arrow::Int32Scalar>(value))
     {
     }
     explicit Assign(const std::string & name_, uint32_t value)
-        : name(name_), operation(Operation::Constant), constant(std::make_shared<arrow::UInt32Scalar>(value))
+        : name(name_)
+        , operation(Operation::Constant)
+        , constant(std::make_shared<arrow::UInt32Scalar>(value))
     {
     }
     explicit Assign(const std::string & name_, int64_t value)
-        : name(name_), operation(Operation::Constant), constant(std::make_shared<arrow::Int64Scalar>(value))
+        : name(name_)
+        , operation(Operation::Constant)
+        , constant(std::make_shared<arrow::Int64Scalar>(value))
     {
     }
     explicit Assign(const std::string & name_, uint64_t value)
-        : name(name_), operation(Operation::Constant), constant(std::make_shared<arrow::UInt64Scalar>(value))
+        : name(name_)
+        , operation(Operation::Constant)
+        , constant(std::make_shared<arrow::UInt64Scalar>(value))
     {
     }
     explicit Assign(const std::string & name_, float value)
-        : name(name_), operation(Operation::Constant), constant(std::make_shared<arrow::FloatScalar>(value))
+        : name(name_)
+        , operation(Operation::Constant)
+        , constant(std::make_shared<arrow::FloatScalar>(value))
     {
     }
     explicit Assign(const std::string & name_, double value)
-        : name(name_), operation(Operation::Constant), constant(std::make_shared<arrow::DoubleScalar>(value))
+        : name(name_)
+        , operation(Operation::Constant)
+        , constant(std::make_shared<arrow::DoubleScalar>(value))
     {
     }
     explicit Assign(const std::string & name_, const std::string & value)
-        : name(name_), operation(Operation::Constant), constant(std::make_shared<arrow::StringScalar>(value))
+        : name(name_)
+        , operation(Operation::Constant)
+        , constant(std::make_shared<arrow::StringScalar>(value))
     {
     }
     Assign(const std::string & name_, const std::shared_ptr<arrow::Scalar> & value)
-        : name(name_), operation(Operation::Constant), constant(value)
+        : name(name_)
+        , operation(Operation::Constant)
+        , constant(value)
     {
     }
 
@@ -199,12 +217,16 @@ private:
 class AggregateAssign
 {
 public:
-    AggregateAssign(const std::string & name_, Aggregate op = Aggregate::Unspecified) : name(name_), operation(op)
+    AggregateAssign(const std::string & name_, Aggregate op = Aggregate::Unspecified)
+        : name(name_)
+        , operation(op)
     {
     }
 
     AggregateAssign(const std::string & name_, Aggregate op, std::string && arg)
-        : name(name_), operation(op), arguments({std::move(arg)})
+        : name(name_)
+        , operation(op)
+        , arguments({std::move(arg)})
     {
     }
 
@@ -245,10 +267,7 @@ struct ProgramStep
         static std::shared_ptr<DatumBatch> FromRecordBatch(const Block & batch);
     };
 
-    bool empty() const
-    {
-        return assignes.empty() && filters.empty() && projection.empty() && groupBy.empty() && groupByKeys.empty();
-    }
+    bool empty() const { return assignes.empty() && filters.empty() && projection.empty() && groupBy.empty() && groupByKeys.empty(); }
 
     arrow::Status apply(Block & batch, api::compute::ExecContext * ctx = nullptr) const;
 
@@ -264,7 +283,10 @@ struct Program
     std::vector<std::shared_ptr<ProgramStep>> steps;
 
     Program() = default;
-    explicit Program(std::vector<std::shared_ptr<ProgramStep>> && steps_) : steps(std::move(steps_)) {}
+    explicit Program(std::vector<std::shared_ptr<ProgramStep>> && steps_)
+        : steps(std::move(steps_))
+    {
+    }
 
     arrow::Status applyTo(Block & batch, api::compute::ExecContext * ctx = nullptr) const
     {

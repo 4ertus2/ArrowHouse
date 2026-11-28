@@ -28,8 +28,7 @@ AH::Block MakeBatch()
     EXPECT_TRUE(s.Append("c").ok());
     EXPECT_TRUE(s.Append("a").ok());
 
-    return arrow::RecordBatch::Make(
-        std::make_shared<arrow::Schema>(std::move(fields)), 4, arrow::ArrayVector{*x.Finish(), *s.Finish()});
+    return arrow::RecordBatch::Make(std::make_shared<arrow::Schema>(std::move(fields)), 4, arrow::ArrayVector{*x.Finish(), *s.Finish()});
 }
 
 }
@@ -65,8 +64,7 @@ TEST(CompositeKey, ComparesRowsWithNulls)
 TEST(CompositeKey, UsesClickHouseProjectionInterface)
 {
     auto batch = MakeBatch();
-    AH::Header key = std::make_shared<arrow::Schema>(
-        arrow::FieldVector{std::make_shared<arrow::Field>("s", arrow::utf8())});
+    AH::Header key = std::make_shared<arrow::Schema>(arrow::FieldVector{std::make_shared<arrow::Field>("s", arrow::utf8())});
 
     auto k0 = AH::CompositeKey::FromBatch(batch, key, 0);
     auto k1 = AH::CompositeKey::FromBatch(batch, key, 1);

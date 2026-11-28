@@ -49,12 +49,12 @@ inline UInt64 intHash64(UInt64 x)
   * Works only with SSE 4.2 support.
   */
 #ifdef __SSE4_2__
-#    include <nmmintrin.h>
+#include <nmmintrin.h>
 #endif
 
 #if defined(__aarch64__) && defined(__ARM_FEATURE_CRC32)
-#    include <arm_acle.h>
-#    include <arm_neon.h>
+#include <arm_acle.h>
+#include <arm_neon.h>
 #endif
 
 inline UInt64 intHashCRC32(UInt64 x)
@@ -95,7 +95,7 @@ inline typename std::enable_if<(sizeof(T) > sizeof(UInt64)), UInt64>::type intHa
 }
 
 template <std::floating_point T>
-requires (sizeof(T) <= sizeof(UInt64))
+requires(sizeof(T) <= sizeof(UInt64))
 inline UInt64 intHashCRC32(T x, UInt64 updated_value)
 {
     static_assert(std::numeric_limits<T>::is_iec559);
@@ -123,31 +123,15 @@ inline UInt32 updateWeakHash32(const UInt8 * pos, size_t size, UInt32 updated_va
 
         switch (size)
         {
-            case 0:
-                break;
-            case 1:
-                __builtin_memcpy(&value, pos, 1);
-                break;
-            case 2:
-                __builtin_memcpy(&value, pos, 2);
-                break;
-            case 3:
-                __builtin_memcpy(&value, pos, 3);
-                break;
-            case 4:
-                __builtin_memcpy(&value, pos, 4);
-                break;
-            case 5:
-                __builtin_memcpy(&value, pos, 5);
-                break;
-            case 6:
-                __builtin_memcpy(&value, pos, 6);
-                break;
-            case 7:
-                __builtin_memcpy(&value, pos, 7);
-                break;
-            default:
-                __builtin_unreachable();
+            case 0: break;
+            case 1: __builtin_memcpy(&value, pos, 1); break;
+            case 2: __builtin_memcpy(&value, pos, 2); break;
+            case 3: __builtin_memcpy(&value, pos, 3); break;
+            case 4: __builtin_memcpy(&value, pos, 4); break;
+            case 5: __builtin_memcpy(&value, pos, 5); break;
+            case 6: __builtin_memcpy(&value, pos, 6); break;
+            case 7: __builtin_memcpy(&value, pos, 7); break;
+            default: __builtin_unreachable();
         }
 
         reinterpret_cast<unsigned char *>(&value)[7] = size;
@@ -246,10 +230,7 @@ inline size_t hashCRC32(std::enable_if_t<(sizeof(T) > sizeof(UInt64)), T> key)
     template <> \
     struct HashCRC32<T> \
     { \
-        size_t operator()(T key) const \
-        { \
-            return hashCRC32<T>(key); \
-        } \
+        size_t operator()(T key) const { return hashCRC32<T>(key); } \
     };
 
 DEFINE_HASH(UInt8)

@@ -53,8 +53,7 @@ std::vector<TempParquetFile> writeHitsLikeFiles(size_t file_count)
                 appendPod<int32_t>(event_date, 100 + group);
                 appendPod<int32_t>(counter, static_cast<int32_t>(f) * 10 + group);
                 appendPod<int32_t>(good_event, static_cast<int32_t>(f) + group);
-                titles.push_back(
-                    "file-" + std::to_string(f) + "-group-" + std::to_string(group) + "-row-" + std::to_string(row));
+                titles.push_back("file-" + std::to_string(f) + "-group-" + std::to_string(group) + "-row-" + std::to_string(row));
             }
 
             AH::ParquetRaw::Column title_column = makeStringColumn(AH::ParquetRaw::Type::String, validity, titles);
@@ -141,8 +140,7 @@ TEST(ParquetParallel, ReadsGeneratedFilesThroughParallelInputsSink)
                 EXPECT_TRUE(title->IsNull(row));
             else
                 EXPECT_EQ(
-                    title->GetView(row),
-                    "file-" + std::to_string(f) + "-group-" + std::to_string(group) + "-row-" + std::to_string(r));
+                    title->GetView(row), "file-" + std::to_string(f) + "-group-" + std::to_string(group) + "-row-" + std::to_string(r));
         }
     }
 

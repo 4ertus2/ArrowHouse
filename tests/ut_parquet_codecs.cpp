@@ -9,10 +9,10 @@
 namespace
 {
 
-using AH::Test::TempParquetFile;
 using AH::Test::appendPod;
 using AH::Test::makeNumericColumn;
 using AH::Test::makeStringColumn;
+using AH::Test::TempParquetFile;
 
 AH::ParquetRaw::Field field(const std::string & name, AH::ParquetRaw::Type type)
 {
@@ -42,7 +42,8 @@ AH::ParquetRaw::Batch batch()
         {
             makeNumericColumn(AH::ParquetRaw::Type::Int64, validity, std::move(ids)),
             makeStringColumn(
-                AH::ParquetRaw::Type::String, validity,
+                AH::ParquetRaw::Type::String,
+                validity,
                 {"snappy", "skipped", "gzip", "brotli", "", "skipped", "zstd", "compression-codecs"}),
         }};
 }

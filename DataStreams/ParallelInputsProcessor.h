@@ -41,7 +41,11 @@ template <typename TSemaphore>
 class SemaphoreGuard
 {
 public:
-    SemaphoreGuard(TSemaphore & sema_) : sema(sema_) { sema.acquire(); }
+    SemaphoreGuard(TSemaphore & sema_)
+        : sema(sema_)
+    {
+        sema.acquire();
+    }
     ~SemaphoreGuard() { sema.release(); }
 
 private:
@@ -62,7 +66,11 @@ struct ParallelInput
     InputStreamPtr stream;
     uint32_t flags = NONE;
 
-    ParallelInput(const InputStreamPtr & in = {}, uint32_t flags_ = 0) : stream(in), flags(flags_) { }
+    ParallelInput(const InputStreamPtr & in = {}, uint32_t flags_ = 0)
+        : stream(in)
+        , flags(flags_)
+    {
+    }
     ParallelInput(ParallelInput &&) = default;
     ParallelInput(const ParallelInput &) = delete;
     ParallelInput & operator=(ParallelInput &&) = default;
@@ -95,7 +103,11 @@ struct ParallelOutput
     OutputStreamPtr stream;
     uint32_t flags = ParallelInput::NONE;
 
-    ParallelOutput(const OutputStreamPtr & out = {}, uint32_t flags_ = 0) : stream(out), flags(flags_) { }
+    ParallelOutput(const OutputStreamPtr & out = {}, uint32_t flags_ = 0)
+        : stream(out)
+        , flags(flags_)
+    {
+    }
     ParallelOutput(ParallelOutput &&) = default;
     ParallelOutput(const ParallelOutput &) = delete;
     ParallelOutput & operator=(ParallelOutput &&) = delete;
@@ -197,7 +209,8 @@ class AffinedInputs
 public:
     using Input = ParallelInput;
 
-    AffinedInputs(const InputStreams & inputs_, AffinityMap & affinity_, uint32_t flags) : affinity(affinity_)
+    AffinedInputs(const InputStreams & inputs_, AffinityMap & affinity_, uint32_t flags)
+        : affinity(affinity_)
     {
         inputs.reserve(inputs_.size());
         for (size_t i = 0; i < inputs_.size(); ++i)
@@ -228,7 +241,8 @@ public:
 
     TParallelInputsStream(const InputStreams & inputs_, uint32_t max_io_threads, uint32_t flags)
     requires(!need_affinity)
-        : queue(inputs_, flags), io_semaphore(max_io_threads)
+        : queue(inputs_, flags)
+        , io_semaphore(max_io_threads)
     {
         if (inputs_.empty())
             throw std::runtime_error("unexpected empty inputs for ParallelInputsStream");
@@ -237,7 +251,8 @@ public:
 
     TParallelInputsStream(const InputStreams & inputs_, AffinityMap & affinity, uint32_t max_io_threads, uint32_t flags)
     requires(need_affinity)
-        : queue(inputs_, affinity, flags), io_semaphore(max_io_threads)
+        : queue(inputs_, affinity, flags)
+        , io_semaphore(max_io_threads)
     {
         if (inputs_.empty())
             throw std::runtime_error("unexpected empty inputs for ParallelInputsStream");

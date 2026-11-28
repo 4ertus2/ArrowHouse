@@ -110,13 +110,11 @@ Fixture writeFixture()
         makeNumericColumn(AH::ParquetRaw::Type::Double, validity, std::move(f64)),
         makeStringColumn(AH::ParquetRaw::Type::String, validity, {"alpha", "skip", "", "gamma", "skip"}),
         makeStringColumn(
-            AH::ParquetRaw::Type::Binary, validity,
-            {std::string("\x00\x01", 2), "skip", std::string("\xff", 1), "abc", "skip"}),
+            AH::ParquetRaw::Type::Binary, validity, {std::string("\x00\x01", 2), "skip", std::string("\xff", 1), "abc", "skip"}),
         makeFixedBinaryColumn(validity, 3, {"one", "skip", "two", "thr", "skip"}),
     };
 
-    const auto error = AH::ParquetRaw::writeFile(
-        fixture.file.path(), fixture.fields, {fixture.batch});
+    const auto error = AH::ParquetRaw::writeFile(fixture.file.path(), fixture.fields, {fixture.batch});
     EXPECT_TRUE(error.empty()) << error;
     return fixture;
 }

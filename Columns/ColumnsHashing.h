@@ -5,16 +5,16 @@
 #pragma once
 #include "arrow_clickhouse_types.h"
 
+#include <Columns/ColumnsHashingImpl.h>
 #include <Common/Arena.h>
-#include <Common/PODArray.h>
 #include <Common/HashTable/HashTable.h>
 #include <Common/HashTable/HashTableKeyHolder.h>
-#include <Columns/ColumnsHashingImpl.h>
+#include <Common/PODArray.h>
 
 #include <common/unaligned.h>
 
-#include <memory>
 #include <cassert>
+#include <memory>
 
 
 namespace AH
@@ -27,7 +27,8 @@ namespace ColumnsHashing
 /// UInt8/16/32/64 for any type with corresponding bit width.
 template <typename Value, typename Mapped, typename FieldType, bool use_cache = true, bool need_offset = false>
 struct HashMethodOneNumber
-    : public columns_hashing_impl::HashMethodBase<HashMethodOneNumber<Value, Mapped, FieldType, use_cache, need_offset>, Value, Mapped, use_cache, need_offset>
+    : public columns_hashing_impl::
+          HashMethodBase<HashMethodOneNumber<Value, Mapped, FieldType, use_cache, need_offset>, Value, Mapped, use_cache, need_offset>
 {
     using Self = HashMethodOneNumber<Value, Mapped, FieldType, use_cache, need_offset>;
     using Base = columns_hashing_impl::HashMethodBase<Self, Value, Mapped, use_cache, need_offset>;
@@ -42,10 +43,7 @@ struct HashMethodOneNumber
         vec = assert_same_size_cast<const ArrowArrayType *>(key_columns[0])->raw_values();
     }
 
-    HashMethodOneNumber(const IColumn * column)
-    {
-        vec = assert_same_size_cast<const ArrowArrayType *>(column)->raw_values();
-    }
+    HashMethodOneNumber(const IColumn * column) { vec = assert_same_size_cast<const ArrowArrayType *>(column)->raw_values(); }
 
     /// Creates context. Method is called once and result context is used in all threads.
     using Base::createContext; /// (const HashMethodContext::Settings &) -> HashMethodContextPtr
@@ -56,7 +54,7 @@ struct HashMethodOneNumber
     using Base::emplaceKey; /// (Data & data, size_t row, Arena & pool) -> EmplaceResult
 
     /// Find key into HashTable or HashMap. If Data is HashMap and key was found, returns ptr to value, otherwise nullptr.
-    using Base::findKey;  /// (Data & data, size_t row, Arena & pool) -> FindResult
+    using Base::findKey; /// (Data & data, size_t row, Arena & pool) -> FindResult
 
     /// Get hash value of row.
     using Base::getHash; /// (const Data & data, size_t row, Arena & pool) -> size_t
@@ -70,8 +68,12 @@ struct HashMethodOneNumber
 
 /// For the case when there is one string key.
 template <typename Value, typename Mapped, bool place_string_to_arena = true, bool use_cache = true, bool need_offset = false>
-struct HashMethodString
-    : public columns_hashing_impl::HashMethodBase<HashMethodString<Value, Mapped, place_string_to_arena, use_cache, need_offset>, Value, Mapped, use_cache, need_offset>
+struct HashMethodString : public columns_hashing_impl::HashMethodBase<
+                              HashMethodString<Value, Mapped, place_string_to_arena, use_cache, need_offset>,
+                              Value,
+                              Mapped,
+                              use_cache,
+                              need_offset>
 {
     using Self = HashMethodString<Value, Mapped, place_string_to_arena, use_cache, need_offset>;
     using Base = columns_hashing_impl::HashMethodBase<Self, Value, Mapped, use_cache, need_offset>;
@@ -108,9 +110,12 @@ protected:
 
 /// For the case when there is one fixed-length string key.
 template <typename Value, typename Mapped, bool place_string_to_arena = true, bool use_cache = true, bool need_offset = false>
-struct HashMethodFixedString
-    : public columns_hashing_impl::
-          HashMethodBase<HashMethodFixedString<Value, Mapped, place_string_to_arena, use_cache, need_offset>, Value, Mapped, use_cache, need_offset>
+struct HashMethodFixedString : public columns_hashing_impl::HashMethodBase<
+                                   HashMethodFixedString<Value, Mapped, place_string_to_arena, use_cache, need_offset>,
+                                   Value,
+                                   Mapped,
+                                   use_cache,
+                                   need_offset>
 {
     using Self = HashMethodFixedString<Value, Mapped, place_string_to_arena, use_cache, need_offset>;
     using Base = columns_hashing_impl::HashMethodBase<Self, Value, Mapped, use_cache, need_offset>;
@@ -154,9 +159,13 @@ template <
     bool has_low_cardinality_ = false,
     bool use_cache = true,
     bool need_offset = false>
-struct HashMethodKeysFixed
-    : private columns_hashing_impl::BaseStateKeysFixed<Key, has_nullable_keys_>
-    , public columns_hashing_impl::HashMethodBase<HashMethodKeysFixed<Value, Key, Mapped, has_nullable_keys_, has_low_cardinality_, use_cache, need_offset>, Value, Mapped, use_cache, need_offset>
+struct HashMethodKeysFixed : private columns_hashing_impl::BaseStateKeysFixed<Key, has_nullable_keys_>,
+                             public columns_hashing_impl::HashMethodBase<
+                                 HashMethodKeysFixed<Value, Key, Mapped, has_nullable_keys_, has_low_cardinality_, use_cache, need_offset>,
+                                 Value,
+                                 Mapped,
+                                 use_cache,
+                                 need_offset>
 {
     using Self = HashMethodKeysFixed<Value, Key, Mapped, has_nullable_keys_, has_low_cardinality_, use_cache, need_offset>;
     using BaseHashed = columns_hashing_impl::HashMethodBase<Self, Value, Mapped, use_cache, need_offset>;
@@ -184,9 +193,10 @@ struct HashMethodKeysFixed
 #endif
 
     HashMethodKeysFixed(const ColumnRawPtrs & key_columns, const Sizes & key_sizes_, const HashMethodContextPtr &)
-        : Base(key_columns), /*key_sizes(key_sizes_),*/ keys_size(key_columns.size())
+        : Base(key_columns)
+        , /*key_sizes(key_sizes_),*/ keys_size(key_columns.size())
     {
-        {   // patch: there's no such logic in original CH
+        { // patch: there's no such logic in original CH
             // It's a protection for coverity generated out-of-bounds access in packFixed() called from getKeyHolder()
             // Check if we have enough memory in Key type to store a key from key_columns
             // GROUP BY key is sum(key_sizes_) long with additional bitmap for nulls
@@ -263,8 +273,7 @@ struct HashMethodKeysFixed
   * Therefore, when aggregating by several strings, there is no ambiguity.
   */
 template <typename Value, typename Mapped>
-struct HashMethodSerialized
-    : public columns_hashing_impl::HashMethodBase<HashMethodSerialized<Value, Mapped>, Value, Mapped, false>
+struct HashMethodSerialized : public columns_hashing_impl::HashMethodBase<HashMethodSerialized<Value, Mapped>, Value, Mapped, false>
 {
     using Self = HashMethodSerialized<Value, Mapped>;
     using Base = columns_hashing_impl::HashMethodBase<Self, Value, Mapped, false>;
@@ -273,23 +282,24 @@ struct HashMethodSerialized
     size_t keys_size;
 
     HashMethodSerialized(const ColumnRawPtrs & key_columns_, const Sizes & /*key_sizes*/, const HashMethodContextPtr &)
-        : key_columns(key_columns_), keys_size(key_columns_.size()) {}
+        : key_columns(key_columns_)
+        , keys_size(key_columns_.size())
+    {
+    }
 
 protected:
     friend class columns_hashing_impl::HashMethodBase<Self, Value, Mapped, false>;
 
     ALWAYS_INLINE SerializedKeyHolder getKeyHolder(size_t row, Arena & pool) const
     {
-        return SerializedKeyHolder{
-            serializeKeysToPoolContiguous(row, keys_size, key_columns, pool),
-            pool};
+        return SerializedKeyHolder{serializeKeysToPoolContiguous(row, keys_size, key_columns, pool), pool};
     }
 };
 
 /// For the case when there is one string key.
 template <typename Value, typename Mapped, bool use_cache = true, bool need_offset = false>
-struct HashMethodHashed
-    : public columns_hashing_impl::HashMethodBase<HashMethodHashed<Value, Mapped, use_cache, need_offset>, Value, Mapped, use_cache, need_offset>
+struct HashMethodHashed : public columns_hashing_impl::
+                              HashMethodBase<HashMethodHashed<Value, Mapped, use_cache, need_offset>, Value, Mapped, use_cache, need_offset>
 {
     using Key = UInt128;
     using Self = HashMethodHashed<Value, Mapped, use_cache, need_offset>;
@@ -298,12 +308,11 @@ struct HashMethodHashed
     ColumnRawPtrs key_columns;
 
     HashMethodHashed(ColumnRawPtrs key_columns_, const Sizes &, const HashMethodContextPtr &)
-        : key_columns(std::move(key_columns_)) {}
-
-    ALWAYS_INLINE Key getKeyHolder(size_t row, Arena &) const
+        : key_columns(std::move(key_columns_))
     {
-        return hash128(row, key_columns.size(), key_columns);
     }
+
+    ALWAYS_INLINE Key getKeyHolder(size_t row, Arena &) const { return hash128(row, key_columns.size(), key_columns); }
 };
 
 }

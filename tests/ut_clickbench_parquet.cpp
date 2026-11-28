@@ -1,14 +1,14 @@
 #include <algorithm>
-#include <cstdlib>
 #include <cstddef>
+#include <cstdint>
+#include <cstdlib>
 #include <iomanip>
 #include <iostream>
-#include <sstream>
-#include <cstdint>
 #include <limits>
 #include <memory>
 #include <numeric>
 #include <set>
+#include <sstream>
 #include <string>
 #include <thread>
 #include <utility>
@@ -27,10 +27,10 @@ namespace
 
 using AH::Test::AggregationKind;
 using AH::Test::AggregationSpec;
-using AH::Test::ClickBenchQuery;
 using AH::Test::buildQueryStream;
-using AH::Test::cellToString;
 using AH::Test::cellsMatch;
+using AH::Test::cellToString;
+using AH::Test::ClickBenchQuery;
 using AH::Test::collectBlocks;
 using AH::Test::expectedFilePath;
 using AH::Test::loadExpectedTable;
@@ -42,15 +42,9 @@ using AH::Test::stepWithProjection;
 
 constexpr size_t NO_LIMIT = std::numeric_limits<size_t>::max();
 
-AH::SortColumnDescription descending(const std::string & name)
-{
-    return AH::SortColumnDescription{name, -1};
-}
+AH::SortColumnDescription descending(const std::string & name) { return AH::SortColumnDescription{name, -1}; }
 
-AH::SortColumnDescription ascending(const std::string & name)
-{
-    return AH::SortColumnDescription{name, 1};
-}
+AH::SortColumnDescription ascending(const std::string & name) { return AH::SortColumnDescription{name, 1}; }
 
 std::shared_ptr<api::compute::MatchSubstringOptions> contains(const std::string & pattern)
 {
@@ -344,9 +338,8 @@ ClickBenchQuery q21()
 {
     ClickBenchQuery query;
     query.columns = {"URL"};
-    query.pre = programOf({filterStep(
-        {AH::Assign("has_google", AH::Operation::MatchSubstring, {"URL"}, contains("google"))},
-        "has_google")});
+    query.pre
+        = programOf({filterStep({AH::Assign("has_google", AH::Operation::MatchSubstring, {"URL"}, contains("google"))}, "has_google")});
     query.aggregations = {{AggregationKind::Count, {}, "cnt"}};
     return query;
 }
@@ -354,9 +347,8 @@ ClickBenchQuery q21()
 ClickBenchQuery q22()
 {
     auto query = nonEmptySearchPhrase({"SearchPhrase", "URL"});
-    query.pre.steps.push_back(filterStep(
-        {AH::Assign("has_google", AH::Operation::MatchSubstring, {"URL"}, contains("google"))},
-        "has_google"));
+    query.pre.steps.push_back(
+        filterStep({AH::Assign("has_google", AH::Operation::MatchSubstring, {"URL"}, contains("google"))}, "has_google"));
     query.group_by_keys = {"SearchPhrase"};
     query.aggregations = {
         {AggregationKind::Min, "URL", "min_url"},
@@ -377,9 +369,8 @@ ClickBenchQuery q23()
             AH::Assign("not_dot_google", AH::Operation::Invert, {"url_dot_google"}),
         },
         "not_dot_google"));
-    query.pre.steps.push_back(filterStep(
-        {AH::Assign("title_google_mask", AH::Operation::MatchSubstring, {"Title"}, contains("Google"))},
-        "title_google_mask"));
+    query.pre.steps.push_back(
+        filterStep({AH::Assign("title_google_mask", AH::Operation::MatchSubstring, {"Title"}, contains("Google"))}, "title_google_mask"));
     query.group_by_keys = {"SearchPhrase"};
     query.aggregations = {
         {AggregationKind::Min, "URL", "min_url"},
@@ -397,9 +388,8 @@ ClickBenchQuery q24(const std::string & path)
 {
     ClickBenchQuery query;
     query.columns = AH::Test::allClickBenchColumns(path);
-    query.pre = programOf({filterStep(
-        {AH::Assign("has_google", AH::Operation::MatchSubstring, {"URL"}, contains("google"))},
-        "has_google")});
+    query.pre
+        = programOf({filterStep({AH::Assign("has_google", AH::Operation::MatchSubstring, {"URL"}, contains("google"))}, "has_google")});
     query.order_by = {ascending("EventTime")};
     query.limit = 10;
     return query;
@@ -620,8 +610,7 @@ ClickBenchQuery q38()
 
 ClickBenchQuery q39()
 {
-    auto query = datedQuery(
-        {"CounterID", "EventDate", "IsRefresh", "IsLink", "IsDownload", "URL"}, 15887, 15917, "q39");
+    auto query = datedQuery({"CounterID", "EventDate", "IsRefresh", "IsLink", "IsDownload", "URL"}, 15887, 15917, "q39");
     query.pre.steps.push_back(filterStepAll(
         {
             AH::Assign("zero", static_cast<int16_t>(0)),
@@ -641,18 +630,16 @@ ClickBenchQuery q39()
 ClickBenchQuery q40()
 {
     auto query = datedQuery(
-        {"CounterID", "EventDate", "IsRefresh", "TraficSourceID", "SearchEngineID", "AdvEngineID", "Referer", "URL"},
-        15887,
-        15917,
-        "q40");
-    query.pre.steps.push_back(AH::Test::stepWithAssignments({
-        AH::Assign("zero", static_cast<int16_t>(0)),
-        AH::Assign("engine_zero", AH::Operation::Equal, {"SearchEngineID", "zero"}),
-        AH::Assign("adv_zero", AH::Operation::Equal, {"AdvEngineID", "zero"}),
-        AH::Assign("both_zero", AH::Operation::And, {"engine_zero", "adv_zero"}),
-        AH::Assign("empty_referer", std::string()),
-        AH::Assign("Src", AH::Operation::If, {"both_zero", "Referer", "empty_referer"}),
-    }));
+        {"CounterID", "EventDate", "IsRefresh", "TraficSourceID", "SearchEngineID", "AdvEngineID", "Referer", "URL"}, 15887, 15917, "q40");
+    query.pre.steps.push_back(
+        AH::Test::stepWithAssignments({
+            AH::Assign("zero", static_cast<int16_t>(0)),
+            AH::Assign("engine_zero", AH::Operation::Equal, {"SearchEngineID", "zero"}),
+            AH::Assign("adv_zero", AH::Operation::Equal, {"AdvEngineID", "zero"}),
+            AH::Assign("both_zero", AH::Operation::And, {"engine_zero", "adv_zero"}),
+            AH::Assign("empty_referer", std::string()),
+            AH::Assign("Src", AH::Operation::If, {"both_zero", "Referer", "empty_referer"}),
+        }));
     query.group_by_keys = {"TraficSourceID", "SearchEngineID", "AdvEngineID", "Src", "URL"};
     query.aggregations = {{AggregationKind::Count, {}, "PageViews"}};
     query.order_by = {descending("PageViews")};
@@ -665,11 +652,7 @@ ClickBenchQuery q40()
 
 ClickBenchQuery q41()
 {
-    auto query = datedQuery(
-        {"CounterID", "EventDate", "IsRefresh", "TraficSourceID", "RefererHash", "URLHash"},
-        15887,
-        15917,
-        "q41");
+    auto query = datedQuery({"CounterID", "EventDate", "IsRefresh", "TraficSourceID", "RefererHash", "URLHash"}, 15887, 15917, "q41");
 
     arrow::Int16Builder builder;
     if (!builder.Append(static_cast<int16_t>(-1)).ok() || !builder.Append(static_cast<int16_t>(6)).ok())
@@ -723,11 +706,13 @@ ClickBenchQuery q42()
 ClickBenchQuery q43()
 {
     auto query = datedQuery({"CounterID", "EventDate", "IsRefresh", "DontCountHits", "EventTime"}, 15900, 15901, "q43");
-    query.pre.steps.push_back(AH::Test::stepWithAssignments({
-        AH::Assign("zero", static_cast<int16_t>(0)),
-        AH::Assign("dont_count", AH::Operation::Equal, {"DontCountHits", "zero"}),
-        AH::Assign("M", AH::Operation::DateTruncMinute, {"EventTime"}, std::make_shared<api::compute::RoundTemporalOptions>(1, "minute")),
-    }));
+    query.pre.steps.push_back(
+        AH::Test::stepWithAssignments({
+            AH::Assign("zero", static_cast<int16_t>(0)),
+            AH::Assign("dont_count", AH::Operation::Equal, {"DontCountHits", "zero"}),
+            AH::Assign(
+                "M", AH::Operation::DateTruncMinute, {"EventTime"}, std::make_shared<api::compute::RoundTemporalOptions>(1, "minute")),
+        }));
     query.pre.steps.push_back(stepWithFilter("dont_count"));
     query.group_by_keys = {"M"};
     query.aggregations = {{AggregationKind::Count, {}, "PageViews"}};
@@ -824,8 +809,11 @@ std::string canonicalCell(const std::string & value, const std::string & type)
 /// tie group and the choice of rows at a LIMIT boundary are unspecified in SQL;
 /// ClickHouse's hash table order is not reproducible by a different engine.
 void expectAmbiguousRowsMatch(
-    const AH::Test::ExpectedTable & expected, const std::vector<ResultRow> & actual,
-    const std::vector<size_t> & key_columns, size_t offset, int number)
+    const AH::Test::ExpectedTable & expected,
+    const std::vector<ResultRow> & actual,
+    const std::vector<size_t> & key_columns,
+    size_t offset,
+    int number)
 {
     if (key_columns.empty())
     {
@@ -894,8 +882,7 @@ void expectAmbiguousRowsMatch(
     {
         const auto [expected_begin, expected_end] = expected_groups[i];
         const auto [actual_begin, actual_end] = actual_groups[i];
-        ASSERT_EQ(actual_end - actual_begin, expected_end - expected_begin)
-            << "Q" << number << " tie group size mismatch at group " << i;
+        ASSERT_EQ(actual_end - actual_begin, expected_end - expected_begin) << "Q" << number << " tie group size mismatch at group " << i;
         EXPECT_EQ(sortKey(actual[actual_begin]), sortKey(expected.rows[expected_begin]))
             << "Q" << number << " ORDER BY key mismatch at group " << i;
 
@@ -1013,8 +1000,8 @@ TEST_P(ClickBenchParquetTest, PhysicalPipeline)
             {
                 const std::string actual = cellToString(block, column, row);
                 EXPECT_TRUE(cellsMatch(expected.rows[row_offset][column], actual, expected.types[column]))
-                    << "Q" << number << " row " << row_offset << " column " << column
-                    << " expected " << expected.rows[row_offset][column] << " actual " << actual;
+                    << "Q" << number << " row " << row_offset << " column " << column << " expected " << expected.rows[row_offset][column]
+                    << " actual " << actual;
             }
         }
     }

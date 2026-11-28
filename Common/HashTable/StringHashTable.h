@@ -158,7 +158,10 @@ struct StringHashTableLookupResult
 {
     Mapped * mapped_ptr;
     StringHashTableLookupResult() { }
-    StringHashTableLookupResult(Mapped * mapped_ptr_) : mapped_ptr(mapped_ptr_) { }
+    StringHashTableLookupResult(Mapped * mapped_ptr_)
+        : mapped_ptr(mapped_ptr_)
+    {
+    }
     StringHashTableLookupResult(std::nullptr_t) { }
     const VoidKey getKey() const { return {}; }
     auto & getMapped() { return *mapped_ptr; }
@@ -319,7 +322,11 @@ public:
         LookupResult & mapped;
         bool & inserted;
 
-        EmplaceCallable(LookupResult & mapped_, bool & inserted_) : mapped(mapped_), inserted(inserted_) { }
+        EmplaceCallable(LookupResult & mapped_, bool & inserted_)
+            : mapped(mapped_)
+            , inserted(inserted_)
+        {
+        }
 
         template <typename Map, typename KeyHolder>
         void ALWAYS_INLINE operator()(Map & map, KeyHolder && key_holder, size_t hash)

@@ -49,7 +49,10 @@ private:
     class QueueOutput final : public IBlockOutputStream
     {
     public:
-        explicit QueueOutput(ParallelParquetBlockInputStream & owner_) : owner(owner_) {}
+        explicit QueueOutput(ParallelParquetBlockInputStream & owner_)
+            : owner(owner_)
+        {
+        }
         Header getHeader() const override { return owner.header; }
         void write(const Block & block) override;
 

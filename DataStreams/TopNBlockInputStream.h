@@ -4,9 +4,9 @@
 
 #pragma once
 
+#include <DataStreams/IBlockInputStream.h>
 #include <Common/CompositeKey.h>
 #include <Common/SortDescription.h>
-#include <DataStreams/IBlockInputStream.h>
 
 #include <cstddef>
 #include <memory>
@@ -24,11 +24,7 @@ class TopNBlockInputStream final : public IBlockInputStream
 {
 public:
     TopNBlockInputStream(
-        InputStreamPtr input,
-        SortDescription sort_description_,
-        size_t offset_,
-        size_t limit_,
-        Header output_header_ = nullptr);
+        InputStreamPtr input, SortDescription sort_description_, size_t offset_, size_t limit_, Header output_header_ = nullptr);
 
     Header getHeader() const override { return output_header; }
 

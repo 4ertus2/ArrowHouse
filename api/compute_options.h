@@ -36,9 +36,6 @@ struct ComputeOptions
     std::string unit;
 };
 
-arrow::Result<arrow::Datum> executeScalar(
-    const std::string & name,
-    const std::vector<arrow::Datum> & args,
-    const ComputeOptions & options);
+arrow::Result<arrow::Datum> executeScalar(const std::string & name, const std::vector<arrow::Datum> & args, const ComputeOptions & options);
 
 } // namespace api::detail

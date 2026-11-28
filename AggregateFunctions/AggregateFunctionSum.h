@@ -279,17 +279,61 @@ public:
 template <typename T>
 struct SumResultType;
 
-template <> struct SumResultType<arrow::Int8Type> { using Type = arrow::Int64Type; };
-template <> struct SumResultType<arrow::Int16Type> { using Type = arrow::Int64Type; };
-template <> struct SumResultType<arrow::Int32Type> { using Type = arrow::Int64Type; };
-template <> struct SumResultType<arrow::Int64Type> { using Type = arrow::Int64Type; };
-template <> struct SumResultType<arrow::UInt8Type> { using Type = arrow::UInt64Type; };
-template <> struct SumResultType<arrow::UInt16Type> { using Type = arrow::UInt64Type; };
-template <> struct SumResultType<arrow::UInt32Type> { using Type = arrow::UInt64Type; };
-template <> struct SumResultType<arrow::UInt64Type> { using Type = arrow::UInt64Type; };
-template <> struct SumResultType<arrow::FloatType> { using Type = arrow::DoubleType; };
-template <> struct SumResultType<arrow::DoubleType> { using Type = arrow::DoubleType; };
-template <> struct SumResultType<arrow::DurationType> { using Type = arrow::DurationType; };
+template <>
+struct SumResultType<arrow::Int8Type>
+{
+    using Type = arrow::Int64Type;
+};
+template <>
+struct SumResultType<arrow::Int16Type>
+{
+    using Type = arrow::Int64Type;
+};
+template <>
+struct SumResultType<arrow::Int32Type>
+{
+    using Type = arrow::Int64Type;
+};
+template <>
+struct SumResultType<arrow::Int64Type>
+{
+    using Type = arrow::Int64Type;
+};
+template <>
+struct SumResultType<arrow::UInt8Type>
+{
+    using Type = arrow::UInt64Type;
+};
+template <>
+struct SumResultType<arrow::UInt16Type>
+{
+    using Type = arrow::UInt64Type;
+};
+template <>
+struct SumResultType<arrow::UInt32Type>
+{
+    using Type = arrow::UInt64Type;
+};
+template <>
+struct SumResultType<arrow::UInt64Type>
+{
+    using Type = arrow::UInt64Type;
+};
+template <>
+struct SumResultType<arrow::FloatType>
+{
+    using Type = arrow::DoubleType;
+};
+template <>
+struct SumResultType<arrow::DoubleType>
+{
+    using Type = arrow::DoubleType;
+};
+template <>
+struct SumResultType<arrow::DurationType>
+{
+    using Type = arrow::DurationType;
+};
 
 using SumTypeIds = arrow::TypeIdList<
     arrow::Type::INT8,
@@ -311,7 +355,10 @@ public:
     using AggregateFunctionSumWithOverflow
         = AggregateFunctionSum<T, ResultT, AggregateFunctionSumData<typename arrow::TypeTraits<ResultT>::CType>>;
 
-    WrappedSum(std::string name) : ArrowAggregateFunctionWrapper(std::move(name)) { }
+    WrappedSum(std::string name)
+        : ArrowAggregateFunctionWrapper(std::move(name))
+    {
+    }
 
     AggregateFunctionPtr getHouseFunction(const DataTypes & argument_types) const override
     {
@@ -328,7 +375,8 @@ public:
             argument_types[0]->id(),
             SumTypeIds{},
             []() -> std::shared_ptr<IAggregateFunction> { return {}; },
-            [&](auto traits) -> std::shared_ptr<IAggregateFunction> {
+            [&](auto traits) -> std::shared_ptr<IAggregateFunction>
+            {
                 using InputType = typename decltype(traits)::Type;
                 return std::make_shared<AggFunc<InputType, typename SumResultType<InputType>::Type>>(argument_types);
             });

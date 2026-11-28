@@ -22,9 +22,16 @@ struct FixedHashMapCell
     bool full;
     Mapped mapped;
 
-    FixedHashMapCell() {} //-V730
-    FixedHashMapCell(const Key &, const State &) : full(true) {}
-    FixedHashMapCell(const value_type & value_, const State &) : full(true), mapped(value_.second) {}
+    FixedHashMapCell() { } //-V730
+    FixedHashMapCell(const Key &, const State &)
+        : full(true)
+    {
+    }
+    FixedHashMapCell(const value_type & value_, const State &)
+        : full(true)
+        , mapped(value_.second)
+    {
+    }
 
     const VoidKey getKey() const { return {}; }
     Mapped & getMapped() { return mapped; }
@@ -37,8 +44,12 @@ struct FixedHashMapCell
     ///  Note that we have to assemble a continuous layout for the value_type on each call of getValue().
     struct CellExt
     {
-        CellExt() {} //-V730
-        CellExt(Key && key_, const FixedHashMapCell * ptr_) : key(key_), ptr(const_cast<FixedHashMapCell *>(ptr_)) {}
+        CellExt() { } //-V730
+        CellExt(Key && key_, const FixedHashMapCell * ptr_)
+            : key(key_)
+            , ptr(const_cast<FixedHashMapCell *>(ptr_))
+        {
+        }
         void update(Key && key_, const FixedHashMapCell * ptr_)
         {
             key = key_;
@@ -67,9 +78,12 @@ struct FixedHashMapImplicitZeroCell
 
     Mapped mapped;
 
-    FixedHashMapImplicitZeroCell() {}
-    FixedHashMapImplicitZeroCell(const Key &, const State &) {}
-    FixedHashMapImplicitZeroCell(const value_type & value_, const State &) : mapped(value_.second) {}
+    FixedHashMapImplicitZeroCell() { }
+    FixedHashMapImplicitZeroCell(const Key &, const State &) { }
+    FixedHashMapImplicitZeroCell(const value_type & value_, const State &)
+        : mapped(value_.second)
+    {
+    }
 
     const VoidKey getKey() const { return {}; }
     Mapped & getMapped() { return mapped; }
@@ -82,8 +96,12 @@ struct FixedHashMapImplicitZeroCell
     ///  Note that we have to assemble a continuous layout for the value_type on each call of getValue().
     struct CellExt
     {
-        CellExt() {} //-V730
-        CellExt(Key && key_, const FixedHashMapImplicitZeroCell * ptr_) : key(key_), ptr(const_cast<FixedHashMapImplicitZeroCell *>(ptr_)) {}
+        CellExt() { } //-V730
+        CellExt(Key && key_, const FixedHashMapImplicitZeroCell * ptr_)
+            : key(key_)
+            , ptr(const_cast<FixedHashMapImplicitZeroCell *>(ptr_))
+        {
+        }
         void update(Key && key_, const FixedHashMapImplicitZeroCell * ptr_)
         {
             key = key_;

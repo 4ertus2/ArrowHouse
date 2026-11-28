@@ -7,9 +7,9 @@
 #include <utility>
 #include <vector>
 
+#include <SsaProgram.h>
 #include <Columns/ColumnsCommon.h>
 #include <Common/projection.h>
-#include <SsaProgram.h>
 
 #include <AggregateFunctions/IAggregateFunction.h>
 
@@ -64,10 +64,8 @@ std::vector<bool> CombineFilters(std::vector<bool> && lhs, std::vector<bool> && 
 }
 
 template <typename Builder, typename Getter>
-arrow::Result<std::shared_ptr<arrow::Array>> FilterWithBuilder(
-    const std::shared_ptr<arrow::Array> & column,
-    const std::vector<bool> & bits,
-    Getter && getValue)
+arrow::Result<std::shared_ptr<arrow::Array>>
+FilterWithBuilder(const std::shared_ptr<arrow::Array> & column, const std::vector<bool> & bits, Getter && getValue)
 {
     Builder builder;
     for (size_t i = 0; i < bits.size(); ++i)
@@ -154,17 +152,18 @@ arrow::Result<std::shared_ptr<arrow::Array>> FilterArray(const std::shared_ptr<a
     return arrow::dispatchTypeOr(
         column->type()->id(),
         FilterTypeIds{},
-        [&]() -> arrow::Result<std::shared_ptr<arrow::Array>> {
-            return arrow::Status::NotImplemented("FilterArray for type " + column->type()->ToString());
-        },
-        [&](auto traits) -> arrow::Result<std::shared_ptr<arrow::Array>> {
+        [&]() -> arrow::Result<std::shared_ptr<arrow::Array>>
+        { return arrow::Status::NotImplemented("FilterArray for type " + column->type()->ToString()); },
+        [&](auto traits) -> arrow::Result<std::shared_ptr<arrow::Array>>
+        {
             constexpr auto id = decltype(traits)::id;
             using ArrowType = typename decltype(traits)::Type;
             using ArrayType = typename AH::ColumnFor<ArrowType>::Type;
             using Builder = typename AH::MutableColumnFor<ArrowType>::Type;
 
             const auto & typed = static_cast<const ArrayType &>(*column);
-            auto getValue = [&](int64_t i) -> decltype(auto) {
+            auto getValue = [&](int64_t i) -> decltype(auto)
+            {
                 if constexpr (requires { typed.GetView(i); })
                     return typed.GetView(i);
                 else
@@ -172,8 +171,8 @@ arrow::Result<std::shared_ptr<arrow::Array>> FilterArray(const std::shared_ptr<a
             };
 
             if constexpr (
-                id == arrow::Type::TIMESTAMP || id == arrow::Type::DURATION
-                || id == arrow::Type::FIXED_SIZE_BINARY || id == arrow::Type::DECIMAL)
+                id == arrow::Type::TIMESTAMP || id == arrow::Type::DURATION || id == arrow::Type::FIXED_SIZE_BINARY
+                || id == arrow::Type::DECIMAL)
                 return FilterWithTypedBuilder<Builder>(column->type(), column, bits, std::move(getValue));
             else
                 return FilterWithBuilder<Builder>(column, bits, std::move(getValue));
@@ -203,8 +202,7 @@ const char * getFunctionName(Operation op)
         case Operation::CastBinary:
         case Operation::CastFixedSizeBinary:
         case Operation::CastString:
-        case Operation::CastTimestamp:
-            return "cast";
+        case Operation::CastTimestamp: return "cast";
 
         case Operation::IsValid: return "is_valid";
         case Operation::IsNull: return "is_null";
@@ -276,8 +274,7 @@ Operation validateOperation(Operation op, uint32_t argsSize)
         case Operation::AddNotNull:
         case Operation::SubtractNotNull:
         case Operation::MultiplyNotNull:
-        case Operation::DivideNotNull:
-            return argsSize == 2 ? op : Operation::Unspecified;
+        case Operation::DivideNotNull: return argsSize == 2 ? op : Operation::Unspecified;
 
         case Operation::CastBoolean:
         case Operation::CastInt8:
@@ -305,22 +302,17 @@ Operation validateOperation(Operation op, uint32_t argsSize)
         case Operation::MatchSubstring:
         case Operation::MatchLike:
         case Operation::ExtractMinute:
-        case Operation::DateTruncMinute:
-            return argsSize == 1 ? op : Operation::Unspecified;
+        case Operation::DateTruncMinute: return argsSize == 1 ? op : Operation::Unspecified;
 
-        case Operation::IsIn:
-            return argsSize == 1 ? op : Operation::Unspecified;
-        case Operation::If:
-            return argsSize == 3 ? op : Operation::Unspecified;
+        case Operation::IsIn: return argsSize == 1 ? op : Operation::Unspecified;
+        case Operation::If: return argsSize == 3 ? op : Operation::Unspecified;
 
         case Operation::Floor:
         case Operation::Ceil:
         case Operation::Trunc:
-        case Operation::Round:
-            return op;
+        case Operation::Round: return op;
 
-        default:
-            return Operation::Unspecified;
+        default: return Operation::Unspecified;
     }
 }
 
@@ -328,11 +320,9 @@ const char * getFunctionName(Aggregate op)
 {
     switch (op)
     {
-        case Aggregate::Count:
-            return "count";
+        case Aggregate::Count: return "count";
         case Aggregate::Min:
-        case Aggregate::Max:
-            return "min_max";
+        case Aggregate::Max: return "min_max";
         case Aggregate::Sum: return "sum";
         case Aggregate::Avg: return "avg";
         case Aggregate::CountDistinct: return "count_distinct";
@@ -403,26 +393,20 @@ arrow::Result<arrow::Datum> CallFunctionById(
     return api::compute::CallFunction(name, arguments, funcOpts, ctx);
 }
 
-arrow::Result<arrow::Datum> CallFunctionByAssign(
-    const Assign & assign,
-    const ProgramStep::DatumBatch & batch,
-    api::compute::ExecContext * ctx)
+arrow::Result<arrow::Datum>
+CallFunctionByAssign(const Assign & assign, const ProgramStep::DatumBatch & batch, api::compute::ExecContext * ctx)
 {
     return CallFunctionById<false>(assign.GetOperation(), assign.GetArguments(), assign.GetFunctionOptions(), batch, ctx);
 }
 
-arrow::Result<arrow::Datum> CallFunctionByAssign(
-    const AggregateAssign & assign,
-    const ProgramStep::DatumBatch & batch,
-    api::compute::ExecContext * ctx)
+arrow::Result<arrow::Datum>
+CallFunctionByAssign(const AggregateAssign & assign, const ProgramStep::DatumBatch & batch, api::compute::ExecContext * ctx)
 {
     return CallFunctionById<false>(assign.GetOperation(), assign.GetArguments(), &assign.GetAggregateOptions(), batch, ctx);
 }
 
-arrow::Result<arrow::Datum> CallHouseFunctionByAssign(
-    const AggregateAssign & assign,
-    const ProgramStep::DatumBatch & batch,
-    api::compute::ExecContext * ctx)
+arrow::Result<arrow::Datum>
+CallHouseFunctionByAssign(const AggregateAssign & assign, const ProgramStep::DatumBatch & batch, api::compute::ExecContext * ctx)
 {
     return CallFunctionById<true>(assign.GetOperation(), assign.GetArguments(), &assign.GetAggregateOptions(), batch, ctx);
 }
@@ -590,11 +574,12 @@ arrow::Status ProgramStep::applyAggregates(DatumBatch & batch, api::compute::Exe
 
         for (const auto & key : groupByKeys)
         {
-            funcOpts.assigns.push_back(GroupByOptions::Assign{
-                .function = AggFunctionId::AGG_UNSPECIFIED,
-                .result_column = key,
-                .arguments = {},
-            });
+            funcOpts.assigns.push_back(
+                GroupByOptions::Assign{
+                    .function = AggFunctionId::AGG_UNSPECIFIED,
+                    .result_column = key,
+                    .arguments = {},
+                });
 
             if (!funcOpts.has_nullable_key)
             {

@@ -63,15 +63,11 @@ struct WorseFirst
 {
     const SortDescription * description = nullptr;
 
-    bool operator()(const RowRef & lhs, const RowRef & rhs) const
-    {
-        return rowLess(lhs, rhs, *description);
-    }
+    bool operator()(const RowRef & lhs, const RowRef & rhs) const { return rowLess(lhs, rhs, *description); }
 };
 
 template <typename Builder, typename ArrayType, typename Getter>
-std::shared_ptr<arrow::Array>
-gatherFixed(const DataTypePtr & type, const std::vector<RowRef> & rows, size_t column, Getter && getValue)
+std::shared_ptr<arrow::Array> gatherFixed(const DataTypePtr & type, const std::vector<RowRef> & rows, size_t column, Getter && getValue)
 {
 #ifdef AH_USE_NANOARROW
     Builder builder;
@@ -145,7 +141,8 @@ std::shared_ptr<arrow::Array> gatherColumn(const std::vector<RowRef> & rows, siz
         type->id(),
         GatherTypeIds{},
         [&]() -> std::shared_ptr<arrow::Array> { throw std::runtime_error("TopN: unsupported column type " + type->ToString()); },
-        [&](auto traits) -> std::shared_ptr<arrow::Array> {
+        [&](auto traits) -> std::shared_ptr<arrow::Array>
+        {
             constexpr auto id = decltype(traits)::id;
             using ArrowType = typename decltype(traits)::Type;
             using ArrayType = typename ColumnFor<ArrowType>::Type;
@@ -155,7 +152,8 @@ std::shared_ptr<arrow::Array> gatherColumn(const std::vector<RowRef> & rows, siz
                 return gatherTyped<Builder, ArrayType>(type, rows, column);
             else
             {
-                auto getValue = [](const auto & array, int64_t row) -> decltype(auto) {
+                auto getValue = [](const auto & array, int64_t row) -> decltype(auto)
+                {
                     if constexpr (requires { array.GetView(row); })
                         return array.GetView(row);
                     else
@@ -169,11 +167,7 @@ std::shared_ptr<arrow::Array> gatherColumn(const std::vector<RowRef> & rows, siz
 } // namespace
 
 TopNBlockInputStream::TopNBlockInputStream(
-    InputStreamPtr input,
-    SortDescription sort_description_,
-    size_t offset_,
-    size_t limit_,
-    Header output_header_)
+    InputStreamPtr input, SortDescription sort_description_, size_t offset_, size_t limit_, Header output_header_)
     : sort_description(std::move(sort_description_))
     , offset(offset_)
     , limit(limit_)
@@ -245,9 +239,7 @@ Block TopNBlockInputStream::readImpl()
         rows.push_back(best.top());
         best.pop();
     }
-    std::stable_sort(rows.begin(), rows.end(), [&](const RowRef & lhs, const RowRef & rhs) {
-        return rowLess(lhs, rhs, sort_description);
-    });
+    std::stable_sort(rows.begin(), rows.end(), [&](const RowRef & lhs, const RowRef & rhs) { return rowLess(lhs, rhs, sort_description); });
 
     if (offset >= rows.size())
         rows.clear();

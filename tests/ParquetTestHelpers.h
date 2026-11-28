@@ -24,14 +24,16 @@ public:
     {
         static std::atomic<uint64_t> counter{0};
         const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
-        path_ = (std::filesystem::path(".") /
-                 (name + "_" + std::to_string(stamp) + "_" + std::to_string(counter++) + ".parquet"))
-                    .string();
+        path_ = (std::filesystem::path(".") / (name + "_" + std::to_string(stamp) + "_" + std::to_string(counter++) + ".parquet")).string();
     }
 
     TempParquetFile(const TempParquetFile &) = delete;
     TempParquetFile & operator=(const TempParquetFile &) = delete;
-    TempParquetFile(TempParquetFile && other) noexcept : path_(std::move(other.path_)) { other.path_.clear(); }
+    TempParquetFile(TempParquetFile && other) noexcept
+        : path_(std::move(other.path_))
+    {
+        other.path_.clear();
+    }
     TempParquetFile & operator=(TempParquetFile && other) noexcept
     {
         if (this != &other)
@@ -43,10 +45,7 @@ public:
         return *this;
     }
 
-    ~TempParquetFile()
-    {
-        remove();
-    }
+    ~TempParquetFile() { remove(); }
 
     const std::string & path() const { return path_; }
 
@@ -65,10 +64,7 @@ private:
 class CollectingBlockOutputStream final : public IBlockOutputStream
 {
 public:
-    Header getHeader() const override
-    {
-        return header_ ? header_ : std::make_shared<arrow::Schema>(arrow::FieldVector{});
-    }
+    Header getHeader() const override { return header_ ? header_ : std::make_shared<arrow::Schema>(arrow::FieldVector{}); }
 
     void write(const Block & block) override
     {
@@ -91,10 +87,7 @@ void appendPod(std::vector<uint8_t> & bytes, T value)
     bytes.insert(bytes.end(), ptr, ptr + sizeof(T));
 }
 
-inline ParquetRaw::Column makeNumericColumn(
-    ParquetRaw::Type type,
-    const std::vector<uint8_t> & validity,
-    std::vector<uint8_t> values)
+inline ParquetRaw::Column makeNumericColumn(ParquetRaw::Type type, const std::vector<uint8_t> & validity, std::vector<uint8_t> values)
 {
     ParquetRaw::Column column;
     column.field.name = "column";
@@ -105,10 +98,8 @@ inline ParquetRaw::Column makeNumericColumn(
     return column;
 }
 
-inline ParquetRaw::Column makeStringColumn(
-    ParquetRaw::Type type,
-    const std::vector<uint8_t> & validity,
-    const std::vector<std::string> & values)
+inline ParquetRaw::Column
+makeStringColumn(ParquetRaw::Type type, const std::vector<uint8_t> & validity, const std::vector<std::string> & values)
 {
     ParquetRaw::Column column;
     column.field.name = "column";
@@ -125,10 +116,8 @@ inline ParquetRaw::Column makeStringColumn(
     return column;
 }
 
-inline ParquetRaw::Column makeFixedBinaryColumn(
-    const std::vector<uint8_t> & validity,
-    int32_t width,
-    const std::vector<std::string> & values)
+inline ParquetRaw::Column
+makeFixedBinaryColumn(const std::vector<uint8_t> & validity, int32_t width, const std::vector<std::string> & values)
 {
     ParquetRaw::Column column;
     column.field.name = "column";

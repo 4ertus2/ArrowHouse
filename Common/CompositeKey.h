@@ -11,9 +11,9 @@
 #include <utility>
 #include <vector>
 
-#include <arrow/api.h>
 #include <arrow_clickhouse_types.h>
 #include <Columns/ColumnsCommon.h>
+#include <arrow/api.h>
 #include <Common/projection.h>
 
 namespace AH
@@ -29,14 +29,17 @@ class TCompositeKey
 public:
     static constexpr bool is_owning = std::is_same_v<ColumnsPtr, std::shared_ptr<Columns>>;
 
-    TCompositeKey(ColumnsPtr columns_, uint64_t position_) : columns(std::move(columns_)), position(position_)
+    TCompositeKey(ColumnsPtr columns_, uint64_t position_)
+        : columns(std::move(columns_))
+        , position(position_)
     {
     }
 
     template <typename T = ColumnsPtr>
     requires is_owning
     TCompositeKey(Columns && columns_, uint64_t position_)
-        : columns(std::make_shared<Columns>(std::move(columns_))), position(position_)
+        : columns(std::make_shared<Columns>(std::move(columns_)))
+        , position(position_)
     {
     }
 
@@ -179,10 +182,9 @@ private:
         return arrow::dispatchTypeOr(
             lhs.type()->id(),
             CompareTypeIds{},
-            [&]() -> std::partial_ordering {
-                throw std::runtime_error("CompositeKey: unsupported column type " + lhs.type()->ToString());
-            },
-            [&](auto traits) -> std::partial_ordering {
+            [&]() -> std::partial_ordering { throw std::runtime_error("CompositeKey: unsupported column type " + lhs.type()->ToString()); },
+            [&](auto traits) -> std::partial_ordering
+            {
                 using ArrayType = typename ColumnFor<typename decltype(traits)::Type>::Type;
                 return CompareView<ArrayType, notNull>(lhs, lpos, rhs, rpos);
             });

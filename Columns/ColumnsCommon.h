@@ -22,8 +22,16 @@ template <typename ArrowType>
 struct MutableColumnFor;
 
 #define AH_COLUMN_TRAITS(ARROW_TYPE, COLUMN_TYPE, MUTABLE_TYPE) \
-    template <> struct ColumnFor<arrow::ARROW_TYPE> { using Type = COLUMN_TYPE; }; \
-    template <> struct MutableColumnFor<arrow::ARROW_TYPE> { using Type = MUTABLE_TYPE; };
+    template <> \
+    struct ColumnFor<arrow::ARROW_TYPE> \
+    { \
+        using Type = COLUMN_TYPE; \
+    }; \
+    template <> \
+    struct MutableColumnFor<arrow::ARROW_TYPE> \
+    { \
+        using Type = MUTABLE_TYPE; \
+    };
 
 AH_COLUMN_TRAITS(BooleanType, arrow::BooleanArray, arrow::BooleanBuilder)
 AH_COLUMN_TRAITS(Int8Type, ColumnInt8, MutableColumnInt8)
@@ -140,7 +148,8 @@ inline bool insertSameSizeNumber(MutableColumn & column, T value)
         column.type()->id(),
         SameSizeTypeIds{},
         []() -> bool { throw Exception("unexpected type"); },
-        [](auto traits, MutableColumn & dst, T v) -> bool {
+        [](auto traits, MutableColumn & dst, T v) -> bool
+        {
             using ArrowType = typename decltype(traits)::Type;
             using TargetColumn = typename MutableColumnFor<ArrowType>::Type;
             using CType = typename arrow::TypeTraits<ArrowType>::CType;
@@ -155,10 +164,7 @@ inline bool insertTimestamp(MutableColumn & column, Int64 value)
     return assert_cast<MutableColumnTimestamp &>(column).Append(value).ok();
 }
 
-inline bool insertDuration(MutableColumn & column, Int64 value)
-{
-    return assert_cast<MutableColumnDuration &>(column).Append(value).ok();
-}
+inline bool insertDuration(MutableColumn & column, Int64 value) { return assert_cast<MutableColumnDuration &>(column).Append(value).ok(); }
 
 inline bool insertString(MutableColumn & column, const StringRef & value)
 {

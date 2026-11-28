@@ -153,10 +153,7 @@ ColumnPtr buildArray(const ParquetRaw::Column & column)
 
 } // namespace
 
-ParquetShimReader::ParquetShimReader(
-    std::string path,
-    const std::vector<int> & row_group_indices,
-    const std::vector<int> & column_indices)
+ParquetShimReader::ParquetShimReader(std::string path, const std::vector<int> & row_group_indices, const std::vector<int> & column_indices)
     : reader_(std::move(path))
 {
     columns_ = column_indices;

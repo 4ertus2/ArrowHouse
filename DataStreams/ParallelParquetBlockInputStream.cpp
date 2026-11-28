@@ -40,10 +40,7 @@ ParallelParquetBlockInputStream::ParallelParquetBlockInputStream(
     queue_capacity = queue_capacity_ ? queue_capacity_ : static_cast<size_t>(max_threads) * 2;
 }
 
-ParallelParquetBlockInputStream::~ParallelParquetBlockInputStream()
-{
-    finish();
-}
+ParallelParquetBlockInputStream::~ParallelParquetBlockInputStream() { finish(); }
 
 void ParallelParquetBlockInputStream::cancel(bool kill)
 {
@@ -94,10 +91,7 @@ Block ParallelParquetBlockInputStream::readImpl()
     return {};
 }
 
-void ParallelParquetBlockInputStream::readSuffixImpl()
-{
-    finish();
-}
+void ParallelParquetBlockInputStream::readSuffixImpl() { finish(); }
 
 void ParallelParquetBlockInputStream::produce()
 {

@@ -22,10 +22,7 @@ namespace AH::ParquetRaw
 namespace
 {
 
-std::string statusMessage(const arrow::Status & status)
-{
-    return status.ToString();
-}
+std::string statusMessage(const arrow::Status & status) { return status.ToString(); }
 
 parquet::Compression::type parquetCompression(Compression compression)
 {
@@ -79,17 +76,13 @@ parquet::ConvertedType::type convertedType(Type type)
     }
 }
 
-int32_t typeLength(const Field & field)
-{
-    return field.type == Type::FixedSizeBinary ? field.length : -1;
-}
+int32_t typeLength(const Field & field) { return field.type == Type::FixedSizeBinary ? field.length : -1; }
 
 std::shared_ptr<parquet::schema::Node> makeNode(const Field & field)
 {
     const auto repetition = field.nullable ? parquet::Repetition::OPTIONAL : parquet::Repetition::REQUIRED;
     return parquet::schema::PrimitiveNode::Make(
-        field.name, repetition, physicalType(field.type), convertedType(field.type),
-        typeLength(field), -1, -1);
+        field.name, repetition, physicalType(field.type), convertedType(field.type), typeLength(field), -1, -1);
 }
 
 Type shimType(const parquet::ColumnDescriptor * descriptor)
@@ -110,12 +103,10 @@ Type shimType(const parquet::ColumnDescriptor * descriptor)
                 case parquet::ConvertedType::UINT_32: return Type::UInt32;
                 default: return Type::Int32;
             }
-        case parquet::Type::INT64:
-            return descriptor->converted_type() == parquet::ConvertedType::UINT_64 ? Type::UInt64 : Type::Int64;
+        case parquet::Type::INT64: return descriptor->converted_type() == parquet::ConvertedType::UINT_64 ? Type::UInt64 : Type::Int64;
         case parquet::Type::FLOAT: return Type::Float;
         case parquet::Type::DOUBLE: return Type::Double;
-        case parquet::Type::BYTE_ARRAY:
-            return descriptor->converted_type() == parquet::ConvertedType::UTF8 ? Type::String : Type::Binary;
+        case parquet::Type::BYTE_ARRAY: return descriptor->converted_type() == parquet::ConvertedType::UTF8 ? Type::String : Type::Binary;
         case parquet::Type::FIXED_LEN_BYTE_ARRAY: return Type::FixedSizeBinary;
         default: throw std::runtime_error("unsupported Parquet physical type");
     }
@@ -150,9 +141,7 @@ void setDef(DefinitionLevels & defs, bool nullable, int64_t row, bool valid)
 }
 
 template <typename T>
-void writePrimitive(
-    parquet::ColumnWriter * column, int64_t rows, const Field & field, const Column & input,
-    const DefinitionLevels & defs)
+void writePrimitive(parquet::ColumnWriter * column, int64_t rows, const Field & field, const Column & input, const DefinitionLevels & defs)
 {
     auto * typed = dynamic_cast<parquet::TypedColumnWriter<T> *>(column);
     if (!typed)
@@ -172,9 +161,7 @@ void writePrimitive(
     typed->WriteBatch(rows, defs.data(), nullptr, values.data());
 }
 
-void writeByteArray(
-    parquet::ColumnWriter * column, int64_t rows, const Field & field, const Column & input,
-    const DefinitionLevels & defs)
+void writeByteArray(parquet::ColumnWriter * column, int64_t rows, const Field & field, const Column & input, const DefinitionLevels & defs)
 {
     auto * typed = dynamic_cast<parquet::ByteArrayWriter *>(column);
     if (!typed)
@@ -197,8 +184,7 @@ void writeByteArray(
 }
 
 void writeFixedBinary(
-    parquet::ColumnWriter * column, int64_t rows, const Field & field, const Column & input,
-    const DefinitionLevels & defs)
+    parquet::ColumnWriter * column, int64_t rows, const Field & field, const Column & input, const DefinitionLevels & defs)
 {
     auto * typed = dynamic_cast<parquet::FixedLenByteArrayWriter *>(column);
     if (!typed)
@@ -221,9 +207,7 @@ void writeFixedBinary(
     typed->WriteBatch(rows, defs.data(), nullptr, values.data());
 }
 
-void writeBool(
-    parquet::ColumnWriter * column, int64_t rows, const Field & field, const Column & input,
-    const DefinitionLevels & defs)
+void writeBool(parquet::ColumnWriter * column, int64_t rows, const Field & field, const Column & input, const DefinitionLevels & defs)
 {
     auto * typed = dynamic_cast<parquet::BoolWriter *>(column);
     if (!typed)
@@ -246,8 +230,7 @@ void writeBool(
 }
 
 template <typename ColumnType, typename NativeType>
-void readPrimitive(
-    parquet::ColumnReader * column, int64_t rows, int16_t max_def, Column & output, std::string & error)
+void readPrimitive(parquet::ColumnReader * column, int64_t rows, int16_t max_def, Column & output, std::string & error)
 {
     auto * typed = dynamic_cast<parquet::TypedColumnReader<ColumnType> *>(column);
     if (!typed)
@@ -264,8 +247,7 @@ void readPrimitive(
     {
         int64_t values_read = 0;
         const int64_t batch = max_def
-            ? typed->ReadBatch(
-                  rows - levels_read, defs.data() + levels_read, nullptr, raw.data() + total_values, &values_read)
+            ? typed->ReadBatch(rows - levels_read, defs.data() + levels_read, nullptr, raw.data() + total_values, &values_read)
             : typed->ReadBatch(rows - levels_read, nullptr, nullptr, raw.data() + total_values, &values_read);
         if (batch <= 0)
             break;
@@ -295,8 +277,7 @@ void readPrimitive(
     }
 }
 
-void readBool(
-    parquet::ColumnReader * column, int64_t rows, int16_t max_def, Column & output, std::string & error)
+void readBool(parquet::ColumnReader * column, int64_t rows, int16_t max_def, Column & output, std::string & error)
 {
     auto * typed = dynamic_cast<parquet::BoolReader *>(column);
     if (!typed)
@@ -313,8 +294,7 @@ void readBool(
     {
         int64_t values_read = 0;
         const int64_t batch = max_def
-            ? typed->ReadBatch(
-                  rows - levels_read, defs.data() + levels_read, nullptr, raw.get() + total_values, &values_read)
+            ? typed->ReadBatch(rows - levels_read, defs.data() + levels_read, nullptr, raw.get() + total_values, &values_read)
             : typed->ReadBatch(rows - levels_read, nullptr, nullptr, raw.get() + total_values, &values_read);
         if (batch <= 0)
             break;
@@ -343,8 +323,7 @@ void readBool(
     }
 }
 
-void readBinary(
-    parquet::ColumnReader * column, int64_t rows, int16_t max_def, Column & output, std::string & error)
+void readBinary(parquet::ColumnReader * column, int64_t rows, int16_t max_def, Column & output, std::string & error)
 {
     auto * typed = dynamic_cast<parquet::ByteArrayReader *>(column);
     if (!typed)
@@ -368,9 +347,8 @@ void readBinary(
     {
         const int64_t batch = std::min(batch_size, rows - levels_read);
         int64_t values_read = 0;
-        const int64_t read = max_def
-            ? typed->ReadBatch(batch, defs.data() + levels_read, nullptr, values.data(), &values_read)
-            : typed->ReadBatch(batch, nullptr, nullptr, values.data(), &values_read);
+        const int64_t read = max_def ? typed->ReadBatch(batch, defs.data() + levels_read, nullptr, values.data(), &values_read)
+                                     : typed->ReadBatch(batch, nullptr, nullptr, values.data(), &values_read);
         if (read <= 0)
             break;
 
@@ -401,9 +379,7 @@ void readBinary(
     }
 }
 
-void readFixedBinary(
-    parquet::ColumnReader * column, int64_t rows, int16_t max_def, int32_t width,
-    Column & output, std::string & error)
+void readFixedBinary(parquet::ColumnReader * column, int64_t rows, int16_t max_def, int32_t width, Column & output, std::string & error)
 {
     auto * typed = dynamic_cast<parquet::FixedLenByteArrayReader *>(column);
     if (!typed)
@@ -427,9 +403,8 @@ void readFixedBinary(
     {
         const int64_t batch = std::min(batch_size, rows - levels_read);
         int64_t values_read = 0;
-        const int64_t read = max_def
-            ? typed->ReadBatch(batch, defs.data() + levels_read, nullptr, values.data(), &values_read)
-            : typed->ReadBatch(batch, nullptr, nullptr, values.data(), &values_read);
+        const int64_t read = max_def ? typed->ReadBatch(batch, defs.data() + levels_read, nullptr, values.data(), &values_read)
+                                     : typed->ReadBatch(batch, nullptr, nullptr, values.data(), &values_read);
         if (read <= 0)
             break;
 
@@ -463,7 +438,9 @@ struct Reader::Impl
     std::unique_ptr<parquet::ParquetFileReader> reader;
 };
 
-Reader::Reader(std::string path) : path_(std::move(path)), impl_(std::make_unique<Impl>())
+Reader::Reader(std::string path)
+    : path_(std::move(path))
+    , impl_(std::make_unique<Impl>())
 {
     impl_->reader = parquet::ParquetFileReader::OpenFile(path_);
     const auto * schema = impl_->reader->metadata()->schema();
@@ -539,20 +516,14 @@ bool Reader::readRowGroup(int row_group, const std::vector<int> & columns, Batch
                 case Type::UInt8:
                 case Type::UInt16:
                 case Type::UInt32:
-                case Type::Int32:
-                    readPrimitive<parquet::Int32Type, int32_t>(column.get(), rows, max_def, output, error);
-                    break;
+                case Type::Int32: readPrimitive<parquet::Int32Type, int32_t>(column.get(), rows, max_def, output, error); break;
                 case Type::Int64:
-                case Type::UInt64:
-                    readPrimitive<parquet::Int64Type, int64_t>(column.get(), rows, max_def, output, error);
-                    break;
+                case Type::UInt64: readPrimitive<parquet::Int64Type, int64_t>(column.get(), rows, max_def, output, error); break;
                 case Type::Float: readPrimitive<parquet::FloatType, float>(column.get(), rows, max_def, output, error); break;
                 case Type::Double: readPrimitive<parquet::DoubleType, double>(column.get(), rows, max_def, output, error); break;
                 case Type::String:
                 case Type::Binary: readBinary(column.get(), rows, max_def, output, error); break;
-                case Type::FixedSizeBinary:
-                    readFixedBinary(column.get(), rows, max_def, field.length, output, error);
-                    break;
+                case Type::FixedSizeBinary: readFixedBinary(column.get(), rows, max_def, field.length, output, error); break;
             }
             if (!error.empty())
             {
@@ -571,11 +542,8 @@ bool Reader::readRowGroup(int row_group, const std::vector<int> & columns, Batch
     }
 }
 
-std::string writeFile(
-    const std::string & path,
-    const std::vector<Field> & fields,
-    const std::vector<Batch> & batches,
-    Compression compression)
+std::string
+writeFile(const std::string & path, const std::vector<Field> & fields, const std::vector<Batch> & batches, Compression compression)
 {
     try
     {
@@ -624,13 +592,9 @@ std::string writeFile(
                     case Type::UInt8:
                     case Type::UInt16:
                     case Type::UInt32:
-                    case Type::Int32:
-                        writePrimitive<parquet::Int32Type>(column, rows, field, input, defs);
-                        break;
+                    case Type::Int32: writePrimitive<parquet::Int32Type>(column, rows, field, input, defs); break;
                     case Type::Int64:
-                    case Type::UInt64:
-                        writePrimitive<parquet::Int64Type>(column, rows, field, input, defs);
-                        break;
+                    case Type::UInt64: writePrimitive<parquet::Int64Type>(column, rows, field, input, defs); break;
                     case Type::Float: writePrimitive<parquet::FloatType>(column, rows, field, input, defs); break;
                     case Type::Double: writePrimitive<parquet::DoubleType>(column, rows, field, input, defs); break;
                     case Type::String:

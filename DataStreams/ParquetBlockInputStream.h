@@ -14,9 +14,7 @@ class ParquetBlockInputStream : public IBlockInputStream
 {
 public:
     explicit ParquetBlockInputStream(
-        std::string path,
-        const std::vector<int> & row_group_indices = {},
-        const std::vector<int> & column_indices = {});
+        std::string path, const std::vector<int> & row_group_indices = {}, const std::vector<int> & column_indices = {});
 
     Header getHeader() const override { return reader_.schema(); }
 

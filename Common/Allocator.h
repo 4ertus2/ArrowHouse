@@ -7,16 +7,16 @@
 #include <string.h>
 
 #ifdef NDEBUG
-#    define ALLOCATOR_ASLR 0
+#define ALLOCATOR_ASLR 0
 #else
-#    define ALLOCATOR_ASLR 1
+#define ALLOCATOR_ASLR 1
 #endif
 
 #if !defined(__APPLE__) && !defined(__FreeBSD__)
-#    include <malloc.h>
+#include <malloc.h>
 #endif
 #if !defined(WIN32)
-#    include <sys/mman.h>
+#include <sys/mman.h>
 #endif
 
 #include <algorithm>
@@ -30,7 +30,7 @@
 
 /// Required for older Darwin builds, that lack definition of MAP_ANONYMOUS
 #ifndef MAP_ANONYMOUS
-#    define MAP_ANONYMOUS MAP_ANON
+#define MAP_ANONYMOUS MAP_ANON
 #endif
 
 namespace AH
@@ -249,8 +249,8 @@ private:
   * In fact, the combination of conditions inside AllocatorWithStackMemory does not allow this.
   */
 #if !defined(__clang__)
-#    pragma GCC diagnostic push
-#    pragma GCC diagnostic ignored "-Wfree-nonheap-object"
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wfree-nonheap-object"
 #endif
 
 /** Allocator with optimization to place small memory ranges in automatic memory.
@@ -329,5 +329,5 @@ extern template class Allocator<true, true>;
 }
 
 #if !defined(__clang__)
-#    pragma GCC diagnostic pop
+#pragma GCC diagnostic pop
 #endif

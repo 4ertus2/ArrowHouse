@@ -25,22 +25,24 @@ void IInputStream<T>::readPrefix()
 {
     readPrefixImpl();
 
-    forEachChild([&] (IInputStream & child)
-    {
-        child.readPrefix();
-        return false;
-    });
+    forEachChild(
+        [&](IInputStream & child)
+        {
+            child.readPrefix();
+            return false;
+        });
 }
 
 
 template <typename T>
 void IInputStream<T>::readSuffix()
 {
-    forEachChild([&] (IInputStream & child)
-    {
-        child.readSuffix();
-        return false;
-    });
+    forEachChild(
+        [&](IInputStream & child)
+        {
+            child.readSuffix();
+            return false;
+        });
 
     readSuffixImpl();
 }
@@ -57,11 +59,12 @@ void IInputStream<T>::cancel(bool kill)
     if (!is_cancelled.compare_exchange_strong(old_val, true, std::memory_order_seq_cst, std::memory_order_relaxed))
         return;
 
-    forEachChild([&] (IInputStream & child)
-    {
-        child.cancel(kill);
-        return false;
-    });
+    forEachChild(
+        [&](IInputStream & child)
+        {
+            child.cancel(kill);
+            return false;
+        });
 }
 
 

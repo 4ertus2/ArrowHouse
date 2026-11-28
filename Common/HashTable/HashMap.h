@@ -31,13 +31,15 @@ struct PairNoInit
     PairNoInit() { } /// NOLINT
 
     template <typename FirstValue>
-    PairNoInit(FirstValue && first_, NoInitTag) : first(std::forward<FirstValue>(first_))
+    PairNoInit(FirstValue && first_, NoInitTag)
+        : first(std::forward<FirstValue>(first_))
     {
     }
 
     template <typename FirstValue, typename SecondValue>
     PairNoInit(FirstValue && first_, SecondValue && second_)
-        : first(std::forward<FirstValue>(first_)), second(std::forward<SecondValue>(second_))
+        : first(std::forward<FirstValue>(first_))
+        , second(std::forward<SecondValue>(second_))
     {
     }
 };
@@ -62,8 +64,14 @@ struct HashMapCell
     value_type value;
 
     HashMapCell() = default;
-    HashMapCell(const Key & key_, const State &) : value(key_, NoInitTag()) { }
-    HashMapCell(const value_type & value_, const State &) : value(value_) { }
+    HashMapCell(const Key & key_, const State &)
+        : value(key_, NoInitTag())
+    {
+    }
+    HashMapCell(const value_type & value_, const State &)
+        : value(value_)
+    {
+    }
 
     /// Get the key (externally).
     const Key & getKey() const { return value.first; }

@@ -41,7 +41,9 @@ public:
     using Fraction = AvgFraction<Numerator, Denominator>;
 
     explicit AggregateFunctionAvgBase(const DataTypes & argument_types_, UInt32 num_scale_ = 0, UInt32 denom_scale_ = 0)
-        : Base(argument_types_, {}), num_scale(num_scale_), denom_scale(denom_scale_)
+        : Base(argument_types_, {})
+        , num_scale(num_scale_)
+        , denom_scale(denom_scale_)
     {
     }
 
@@ -145,7 +147,10 @@ private:
 class WrappedAvg final : public ArrowAggregateFunctionWrapper
 {
 public:
-    WrappedAvg(std::string name) : ArrowAggregateFunctionWrapper(std::move(name)) { }
+    WrappedAvg(std::string name)
+        : ArrowAggregateFunctionWrapper(std::move(name))
+    {
+    }
 
     AggregateFunctionPtr getHouseFunction(const DataTypes & argument_types) const override
     {
@@ -175,9 +180,8 @@ public:
             argument_types[0]->id(),
             AvgTypeIds{},
             []() -> std::shared_ptr<IAggregateFunction> { return {}; },
-            [&](auto traits) -> std::shared_ptr<IAggregateFunction> {
-                return std::make_shared<AggFunc<typename decltype(traits)::Type>>(argument_types);
-            });
+            [&](auto traits) -> std::shared_ptr<IAggregateFunction>
+            { return std::make_shared<AggFunc<typename decltype(traits)::Type>>(argument_types); });
     }
 };
 
