@@ -114,9 +114,18 @@ inline InputStreamPtr makeParquetSource(
     size_t max_threads)
 {
     ParquetRaw::Reader reader(path);
-    const std::vector<int> row_groups = reader.row_groups();
+    std::vector<int> row_groups = reader.row_groups();
     if (row_groups.empty())
         throw std::runtime_error("ClickBench Parquet file has no row groups");
+
+    /// ARROWHOUSE_CLICKBENCH_ROW_GROUPS bounds a profiling run to the first N
+    /// row groups without changing the queries or requiring a second file.
+    if (const char * limit = std::getenv("ARROWHOUSE_CLICKBENCH_ROW_GROUPS"); limit && *limit)
+    {
+        const unsigned value = std::strtoul(limit, nullptr, 10);
+        if (value > 0 && value < row_groups.size())
+            row_groups.resize(value);
+    }
 
     return std::make_shared<ParallelParquetBlockInputStream>(
         path, row_groups, resolveColumnIndices(reader, columns), static_cast<uint32_t>(max_threads));

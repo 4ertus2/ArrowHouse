@@ -949,8 +949,14 @@ protected:
 
     static size_t maxThreads()
     {
+        if (const char * override_threads = std::getenv("ARROWHOUSE_CLICKBENCH_THREADS"); override_threads && *override_threads)
+        {
+            const unsigned value = std::strtoul(override_threads, nullptr, 10);
+            if (value > 0)
+                return value;
+        }
         const unsigned concurrency = std::thread::hardware_concurrency();
-        return std::max<size_t>(1, std::min<size_t>(concurrency ? concurrency : 1, 8));
+        return std::max<size_t>(1, concurrency ? concurrency : 1);
     }
 
     AH::Test::ClickBenchDataset dataset_;
