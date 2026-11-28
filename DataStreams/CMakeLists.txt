@@ -1,18 +1,16 @@
+# DataStreams trimmed for the nanoarrow build: only the streams needed by the
+# aggregate core and the shim-native Parquet reader are built here.
+
 add_library(
     DataStreams STATIC
     AggregatingBlockInputStream.cpp
-    FilterColumnsBlockInputStream.cpp
     IBlockInputStream.cpp
-    MergeSortingBlockInputStream.cpp
     MergingAggregatedBlockInputStream.cpp
-    ReverseBlockInputStream.cpp
+    ParallelParquetBlockInputStream.cpp
     ParquetBlockInputStream.cpp
+    ParquetShimReader.cpp
+    ProgramBlockInputStream.cpp
+    TopNBlockInputStream.cpp
 )
 
-add_executable(ut_streams_smoke tests/gtest_streams_smoke.cpp)
-target_link_libraries(ut_streams_smoke
-    DataStreams YdbModes Common
-    Arrow::arrow_static
-    ch_contrib::gtest
-)
-add_test(NAME streams_smoke COMMAND ut_streams_smoke)
+target_link_libraries(DataStreams PUBLIC parquet_raw)

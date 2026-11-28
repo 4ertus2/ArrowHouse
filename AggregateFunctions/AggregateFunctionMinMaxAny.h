@@ -5,9 +5,9 @@
 #pragma once
 #include "arrow_clickhouse_types.h"
 
-#include <Common/BitHelpers.h>
-#include <AggregateFunctions/IAggregateFunction.h>
 #include <AggregateFunctions/AggregateFunctionWrapper.h>
+#include <AggregateFunctions/IAggregateFunction.h>
+#include <Common/BitHelpers.h>
 
 
 namespace AH
@@ -28,10 +28,7 @@ private:
 public:
     static constexpr bool is_any = false;
 
-    bool has() const
-    {
-        return has_value;
-    }
+    bool has() const { return has_value; }
 
     void insertResultInto(MutableColumn & to) const
     {
@@ -137,20 +134,14 @@ public:
             return false;
     }
 
-    bool isEqualTo(const Self & to) const
-    {
-        return has() && to.value == value;
-    }
+    bool isEqualTo(const Self & to) const { return has() && to.value == value; }
 
     bool isEqualTo(const IColumn & column, size_t row_num) const
     {
         return has() && assert_cast<const ColumnType &>(column).Value(row_num) == value;
     }
 
-    static bool allocatesMemoryInArena()
-    {
-        return false;
-    }
+    static bool allocatesMemoryInArena() { return false; }
 };
 
 
@@ -165,8 +156,8 @@ private:
     using ColumnType = std::conditional_t<is_utf8_string, ColumnString, ColumnBinary>;
     using MutableColumnType = std::conditional_t<is_utf8_string, MutableColumnString, MutableColumnBinary>;
 
-    Int32 size = -1;    /// -1 indicates that there is no value.
-    Int32 capacity = 0;    /// power of two or zero
+    Int32 size = -1; /// -1 indicates that there is no value.
+    Int32 capacity = 0; /// power of two or zero
     char * large_data;
 
 public:
@@ -179,15 +170,9 @@ private:
 public:
     static constexpr bool is_any = false;
 
-    bool has() const
-    {
-        return size >= 0;
-    }
+    bool has() const { return size >= 0; }
 
-    const char * getData() const
-    {
-        return size <= MAX_SMALL_STRING_SIZE ? small_data : large_data;
-    }
+    const char * getData() const { return size <= MAX_SMALL_STRING_SIZE ? small_data : large_data; }
 
     std::string_view getStringView() const
     {
@@ -236,10 +221,7 @@ public:
         changeImpl(assert_cast<const ColumnType &>(column).Value(row_num), arena);
     }
 
-    void change(const Self & to, Arena * arena)
-    {
-        changeImpl(to.getStringView(), arena);
-    }
+    void change(const Self & to, Arena * arena) { changeImpl(to.getStringView(), arena); }
 
     bool changeFirstTime(const IColumn & column, size_t row_num, Arena * arena)
     {
@@ -324,26 +306,22 @@ public:
             return false;
     }
 
-    bool isEqualTo(const Self & to) const
-    {
-        return has() && to.getStringView() == getStringView();
-    }
+    bool isEqualTo(const Self & to) const { return has() && to.getStringView() == getStringView(); }
 
     bool isEqualTo(const IColumn & column, size_t row_num) const
     {
         return has() && assert_cast<const ColumnType &>(column).Value(row_num) == getStringView();
     }
 
-    static bool allocatesMemoryInArena()
-    {
-        return true;
-    }
+    static bool allocatesMemoryInArena() { return true; }
 };
 
-static_assert(sizeof(SingleValueDataString<false>) == SingleValueDataString<false>::AUTOMATIC_STORAGE_SIZE,
-              "Incorrect size of SingleValueDataString struct");
-static_assert(sizeof(SingleValueDataString<true>) == SingleValueDataString<true>::AUTOMATIC_STORAGE_SIZE,
-              "Incorrect size of SingleValueDataString struct");
+static_assert(
+    sizeof(SingleValueDataString<false>) == SingleValueDataString<false>::AUTOMATIC_STORAGE_SIZE,
+    "Incorrect size of SingleValueDataString struct");
+static_assert(
+    sizeof(SingleValueDataString<true>) == SingleValueDataString<true>::AUTOMATIC_STORAGE_SIZE,
+    "Incorrect size of SingleValueDataString struct");
 
 
 #if 0
@@ -511,7 +489,7 @@ struct AggregateFunctionMinData : Data
     using Self = AggregateFunctionMinData;
 
     bool changeIfBetter(const IColumn & column, size_t row_num, Arena * arena) { return this->changeIfLess(column, row_num, arena); }
-    bool changeIfBetter(const Self & to, Arena * arena)                        { return this->changeIfLess(to, arena); }
+    bool changeIfBetter(const Self & to, Arena * arena) { return this->changeIfLess(to, arena); }
 };
 
 template <typename Data>
@@ -520,7 +498,7 @@ struct AggregateFunctionMaxData : Data
     using Self = AggregateFunctionMaxData;
 
     bool changeIfBetter(const IColumn & column, size_t row_num, Arena * arena) { return this->changeIfGreater(column, row_num, arena); }
-    bool changeIfBetter(const Self & to, Arena * arena)                        { return this->changeIfGreater(to, arena); }
+    bool changeIfBetter(const Self & to, Arena * arena) { return this->changeIfGreater(to, arena); }
 };
 
 template <typename Data>
@@ -530,7 +508,7 @@ struct AggregateFunctionAnyData : Data
     static constexpr bool is_any = true;
 
     bool changeIfBetter(const IColumn & column, size_t row_num, Arena * arena) { return this->changeFirstTime(column, row_num, arena); }
-    bool changeIfBetter(const Self & to, Arena * arena)                        { return this->changeFirstTime(to, arena); }
+    bool changeIfBetter(const Self & to, Arena * arena) { return this->changeFirstTime(to, arena); }
 };
 
 template <typename Data>
@@ -557,22 +535,15 @@ public:
 #endif
     }
 
-    DataTypePtr getReturnType() const override
-    {
-        return type;
-    }
+    DataTypePtr getReturnType() const override { return type; }
 
     void add(AggregateDataPtr __restrict place, const IColumn ** columns, size_t row_num, Arena * arena) const override
     {
         this->data(place).changeIfBetter(*columns[0], row_num, arena);
     }
 
-    void addBatchSinglePlace(
-        size_t row_begin,
-        size_t row_end,
-        AggregateDataPtr place,
-        const IColumn ** columns,
-        Arena * arena) const override
+    void
+    addBatchSinglePlace(size_t row_begin, size_t row_end, AggregateDataPtr place, const IColumn ** columns, Arena * arena) const override
     {
         if constexpr (is_any)
             if (this->data(place).has())
@@ -607,15 +578,29 @@ public:
         this->data(place).changeIfBetter(this->data(rhs), arena);
     }
 
-    bool allocatesMemoryInArena() const override
-    {
-        return Data::allocatesMemoryInArena();
-    }
+    bool allocatesMemoryInArena() const override { return Data::allocatesMemoryInArena(); }
 
     void insertResultInto(AggregateDataPtr __restrict place, MutableColumn & to, Arena *) const override
     {
         this->data(place).insertResultInto(to);
     }
+};
+
+template <typename ArrowType>
+struct SingleValueDataFor
+{
+    using Type = SingleValueDataFixed<ArrowType>;
+};
+
+template <>
+struct SingleValueDataFor<arrow::StringType>
+{
+    using Type = SingleValueDataString<true>;
+};
+template <>
+struct SingleValueDataFor<arrow::BinaryType>
+{
+    using Type = SingleValueDataString<false>;
 };
 
 template <template <typename> typename AggFunc, template <typename> typename AggData>
@@ -624,43 +609,31 @@ inline std::shared_ptr<IAggregateFunction> createAggregateFunctionSingleValue(co
     if (argument_types.size() != 1)
         return {};
 
-    const DataTypePtr & argument_type = argument_types[0];
+    using MinMaxAnyTypeIds = arrow::TypeIdList<
+        arrow::Type::INT8,
+        arrow::Type::INT16,
+        arrow::Type::INT32,
+        arrow::Type::INT64,
+        arrow::Type::UINT8,
+        arrow::Type::UINT16,
+        arrow::Type::UINT32,
+        arrow::Type::UINT64,
+        arrow::Type::FLOAT,
+        arrow::Type::DOUBLE,
+        arrow::Type::TIMESTAMP,
+        arrow::Type::DURATION,
+        arrow::Type::BINARY,
+        arrow::Type::STRING>;
 
-    switch (argument_type->id()) {
-        case arrow::Type::INT8:
-            return std::make_shared<AggFunc<AggData<SingleValueDataFixed<arrow::Int8Type>>>>(argument_type);
-        case arrow::Type::INT16:
-            return std::make_shared<AggFunc<AggData<SingleValueDataFixed<arrow::Int16Type>>>>(argument_type);
-        case arrow::Type::INT32:
-            return std::make_shared<AggFunc<AggData<SingleValueDataFixed<arrow::Int32Type>>>>(argument_type);
-        case arrow::Type::INT64:
-            return std::make_shared<AggFunc<AggData<SingleValueDataFixed<arrow::Int64Type>>>>(argument_type);
-        case arrow::Type::UINT8:
-            return std::make_shared<AggFunc<AggData<SingleValueDataFixed<arrow::UInt8Type>>>>(argument_type);
-        case arrow::Type::UINT16:
-            return std::make_shared<AggFunc<AggData<SingleValueDataFixed<arrow::UInt16Type>>>>(argument_type);
-        case arrow::Type::UINT32:
-            return std::make_shared<AggFunc<AggData<SingleValueDataFixed<arrow::UInt32Type>>>>(argument_type);
-        case arrow::Type::UINT64:
-            return std::make_shared<AggFunc<AggData<SingleValueDataFixed<arrow::UInt64Type>>>>(argument_type);
-        case arrow::Type::FLOAT:
-            return std::make_shared<AggFunc<AggData<SingleValueDataFixed<arrow::FloatType>>>>(argument_type);
-        case arrow::Type::DOUBLE:
-            return std::make_shared<AggFunc<AggData<SingleValueDataFixed<arrow::DoubleType>>>>(argument_type);
-        case arrow::Type::TIMESTAMP:
-            return std::make_shared<AggFunc<AggData<SingleValueDataFixed<arrow::TimestampType>>>>(argument_type);
-        case arrow::Type::DURATION:
-            return std::make_shared<AggFunc<AggData<SingleValueDataFixed<arrow::DurationType>>>>(argument_type);
-        case arrow::Type::BINARY:
-            return std::make_shared<AggFunc<AggData<SingleValueDataString<false>>>>(argument_type);
-        case arrow::Type::STRING:
-            return std::make_shared<AggFunc<AggData<SingleValueDataString<true>>>>(argument_type);
-        default:
-            break;
-    }
-
-    //return std::make_shared<AggFunc<AggData<SingleValueDataGeneric>>>(argument_type); // TODO
-    return {};
+    return arrow::dispatchTypeOr(
+        argument_types[0]->id(),
+        MinMaxAnyTypeIds{},
+        []() -> std::shared_ptr<IAggregateFunction> { return {}; },
+        [&](auto traits) -> std::shared_ptr<IAggregateFunction>
+        {
+            using ValueData = typename SingleValueDataFor<typename decltype(traits)::Type>::Type;
+            return std::make_shared<AggFunc<AggData<ValueData>>>(argument_types[0]);
+        });
 }
 
 template <template <typename> typename AggFunc, template <typename> typename AggData>
@@ -669,7 +642,8 @@ class WrappedMinMaxAny final : public ArrowAggregateFunctionWrapper
 public:
     WrappedMinMaxAny(std::string name)
         : ArrowAggregateFunctionWrapper(std::move(name))
-    {}
+    {
+    }
 
     AggregateFunctionPtr getHouseFunction(const DataTypes & argument_types) const override
     {

@@ -24,10 +24,7 @@ AggregatedDataVariants::~AggregatedDataVariants()
     }
 }
 
-Header Aggregator::getHeader(bool final) const
-{
-    return params.getHeader(final);
-}
+Header Aggregator::getHeader(bool final) const { return params.getHeader(final); }
 
 Header Aggregator::Params::getHeader(
     const Header & src_header,
@@ -70,8 +67,7 @@ Header Aggregator::Params::getHeader(
             if (final)
                 type = aggregate.function->getReturnType();
             else
-                type = std::make_shared<DataTypeAggregateFunction>(
-                    aggregate.function, argument_types, aggregate.parameters);
+                type = std::make_shared<DataTypeAggregateFunction>(aggregate.function, argument_types, aggregate.parameters);
 
             fields.emplace_back(std::make_shared<ColumnWithTypeAndName>(aggregate.column_name, type));
         }
@@ -115,7 +111,8 @@ Aggregator::Aggregator(const Params & params_)
 
             /// Extend total_size to next alignment requirement
             /// Add padding by rounding up 'total_size_of_aggregate_states' to be a multiplier of alignment_of_next_state.
-            total_size_of_aggregate_states = (total_size_of_aggregate_states + alignment_of_next_state - 1) / alignment_of_next_state * alignment_of_next_state;
+            total_size_of_aggregate_states
+                = (total_size_of_aggregate_states + alignment_of_next_state - 1) / alignment_of_next_state * alignment_of_next_state;
         }
 
         if (!params.aggregates[i].function->hasTrivialDestructor())
@@ -135,7 +132,7 @@ AggregatedDataVariants::Type Aggregator::chooseAggregationMethod()
     if (params.keys_size == 0)
         return AggregatedDataVariants::Type::without_key;
 
-    auto& header = (params.src_header ? params.src_header : params.intermediate_header);
+    auto & header = (params.src_header ? params.src_header : params.intermediate_header);
 
     DataTypes types;
     types.reserve(params.keys_size);
@@ -313,8 +310,9 @@ void NO_INLINE Aggregator::executeImplBatch(
                     inst->state_offset,
                     [&](AggregateDataPtr & aggregate_data)
                     {
-                        aggregate_data = aggregates_pool->alignedAlloc(total_size_of_aggregate_states, align_aggregate_states);
-                        createAggregateStates(aggregate_data);
+                        AggregateDataPtr place = aggregates_pool->alignedAlloc(total_size_of_aggregate_states, align_aggregate_states);
+                        createAggregateStates(place);
+                        aggregate_data = place;
                     },
                     state.getKeyData(),
                     inst->batch_arguments,
@@ -382,7 +380,8 @@ void NO_INLINE Aggregator::executeImplBatch(
 
 void NO_INLINE Aggregator::executeWithoutKeyImpl(
     AggregatedDataWithoutKey & res,
-    size_t row_begin, size_t row_end,
+    size_t row_begin,
+    size_t row_end,
     AggregateFunctionInstruction * aggregate_instructions,
     Arena * arena) const
 {
@@ -394,15 +393,14 @@ void NO_INLINE Aggregator::executeWithoutKeyImpl(
     {
         AggregateFunctionInstruction * inst = aggregate_instructions + i;
 
-        inst->batch_that->addBatchSinglePlace(
-            row_begin, row_end,
-            res + inst->state_offset,
-            inst->batch_arguments,
-            arena);
+        inst->batch_that->addBatchSinglePlace(row_begin, row_end, res + inst->state_offset, inst->batch_arguments, arena);
     }
 }
 
-void Aggregator::prepareAggregateInstructions(Columns columns, AggregateColumns & aggregate_columns, Columns & materialized_columns,
+void Aggregator::prepareAggregateInstructions(
+    Columns columns,
+    AggregateColumns & aggregate_columns,
+    Columns & materialized_columns,
     AggregateFunctionInstructions & aggregate_functions_instructions) const
 {
     for (size_t i = 0; i < params.aggregates_size; ++i)
@@ -431,8 +429,10 @@ void Aggregator::prepareAggregateInstructions(Columns columns, AggregateColumns 
     }
 }
 
-bool Aggregator::executeOnBlock(Columns columns,
-    size_t row_begin, size_t row_end,
+bool Aggregator::executeOnBlock(
+    Columns columns,
+    size_t row_begin,
+    size_t row_end,
     AggregatedDataVariants & result,
     ColumnRawPtrs & key_columns,
     AggregateColumns & aggregate_columns,
@@ -484,14 +484,22 @@ bool Aggregator::executeOnBlock(Columns columns,
         /// This is where data is written that does not fit in `max_rows_to_group_by` with `group_by_overflow_mode = any`.
         AggregateDataPtr overflow_row_ptr = params.overflow_row ? result.without_key : nullptr;
 
-        #define M(NAME) \
-            else if (result.type == AggregatedDataVariants::Type::NAME) \
-                executeImpl(*result.NAME, result.aggregates_pool, row_begin, row_end, key_columns, aggregate_functions_instructions.data(), \
-                    no_more_keys, overflow_row_ptr);
+#define M(NAME) \
+    else if (result.type == AggregatedDataVariants::Type::NAME) executeImpl( \
+        *result.NAME, \
+        result.aggregates_pool, \
+        row_begin, \
+        row_end, \
+        key_columns, \
+        aggregate_functions_instructions.data(), \
+        no_more_keys, \
+        overflow_row_ptr);
 
-        if (false) {} // NOLINT
+        if (false)
+        {
+        } // NOLINT
         APPLY_FOR_AGGREGATED_VARIANTS(M)
-        #undef M
+#undef M
     }
 
     size_t result_size = result.sizeWithoutOverflowRow();
@@ -506,22 +514,15 @@ bool Aggregator::executeOnBlock(Columns columns,
 
 template <typename Method>
 Block Aggregator::convertOneBucketToBlock(
-    AggregatedDataVariants & data_variants,
-    Method & method,
-    Arena * arena,
-    bool final,
-    size_t bucket) const
+    AggregatedDataVariants & data_variants, Method & method, Arena * arena, bool final, size_t bucket) const
 {
-    Block block = prepareBlockAndFill(data_variants, final, method.data.impls[bucket].size(),
-        [bucket, &method, arena, this] (
-            MutableColumns & key_columns,
-            AggregateColumnsData & aggregate_columns,
-            MutableColumns & final_aggregate_columns,
-            bool final_)
-        {
-            convertToBlockImpl(method, method.data.impls[bucket],
-                key_columns, aggregate_columns, final_aggregate_columns, arena, final_);
-        });
+    Block block = prepareBlockAndFill(
+        data_variants,
+        final,
+        method.data.impls[bucket].size(),
+        [bucket, &method, arena, this](
+            MutableColumns & key_columns, AggregateColumnsData & aggregate_columns, MutableColumns & final_aggregate_columns, bool final_)
+        { convertToBlockImpl(method, method.data.impls[bucket], key_columns, aggregate_columns, final_aggregate_columns, arena, final_); });
 
     //block.info.bucket_num = bucket;
     return block;
@@ -534,15 +535,11 @@ bool Aggregator::checkLimits(size_t result_size, bool & no_more_keys) const
     {
         switch (params.group_by_overflow_mode)
         {
-            case OverflowMode::THROW:
-                throw Exception("Limit for rows to GROUP BY exceeded");
+            case OverflowMode::THROW: throw Exception("Limit for rows to GROUP BY exceeded");
 
-            case OverflowMode::BREAK:
-                return false;
+            case OverflowMode::BREAK: return false;
 
-            case OverflowMode::ANY:
-                no_more_keys = true;
-                break;
+            case OverflowMode::ANY: no_more_keys = true; break;
         }
     }
 
@@ -605,10 +602,7 @@ void Aggregator::convertToBlockImpl(
 
 
 template <typename Mapped>
-inline void Aggregator::insertAggregatesIntoColumns(
-    Mapped & mapped,
-    MutableColumns & final_aggregate_columns,
-    Arena * arena) const
+inline void Aggregator::insertAggregatesIntoColumns(Mapped & mapped, MutableColumns & final_aggregate_columns, Arena * arena) const
 {
     /** Final values of aggregate functions are inserted to columns.
       * Then states of aggregate functions, that are not longer needed, are destroyed.
@@ -638,9 +632,7 @@ inline void Aggregator::insertAggregatesIntoColumns(
         /// Insert final values of aggregate functions into columns.
         for (; insert_i < params.aggregates_size; ++insert_i)
             aggregate_functions[insert_i]->insertResultInto(
-                mapped + offsets_of_aggregate_states[insert_i],
-                *final_aggregate_columns[insert_i],
-                arena);
+                mapped + offsets_of_aggregate_states[insert_i], *final_aggregate_columns[insert_i], arena);
     }
     catch (...)
     {
@@ -660,8 +652,7 @@ inline void Aggregator::insertAggregatesIntoColumns(
     {
         /// If ownership was not transferred to ColumnAggregateFunction.
         if (!(destroy_i < insert_i && aggregate_functions[destroy_i]->isState()))
-            aggregate_functions[destroy_i]->destroy(
-                mapped + offsets_of_aggregate_states[destroy_i]);
+            aggregate_functions[destroy_i]->destroy(mapped + offsets_of_aggregate_states[destroy_i]);
     }
 
     /// Mark the cell as destroyed so it will not be destroyed in destructor.
@@ -674,11 +665,7 @@ inline void Aggregator::insertAggregatesIntoColumns(
 
 template <typename Method, typename Table>
 void NO_INLINE Aggregator::convertToBlockImplFinal(
-    Method & method,
-    Table & data,
-    const MutableColumns & key_columns,
-    MutableColumns & final_aggregate_columns,
-    Arena * arena) const
+    Method & method, Table & data, const MutableColumns & key_columns, MutableColumns & final_aggregate_columns, Arena * arena) const
 {
 #if 0 // TODO: enable shuffle in AggregationMethodKeysFixed
     std::vector<MutableColumn *> raw_key_columns;
@@ -694,14 +681,15 @@ void NO_INLINE Aggregator::convertToBlockImplFinal(
     PaddedPODArray<AggregateDataPtr> places;
     places.reserve(data.size());
 
-    data.forEachValue([&](const auto & key, auto & mapped)
-    {
-        method.insertKeyIntoColumns(key, key_columns, key_sizes_ref);
-        places.emplace_back(mapped);
+    data.forEachValue(
+        [&](const auto & key, auto & mapped)
+        {
+            method.insertKeyIntoColumns(key, key_columns, key_sizes_ref);
+            places.emplace_back(mapped);
 
-        /// Mark the cell as destroyed so it will not be destroyed in destructor.
-        mapped = nullptr;
-    });
+            /// Mark the cell as destroyed so it will not be destroyed in destructor.
+            mapped = nullptr;
+        });
 
     std::exception_ptr exception;
     size_t aggregate_functions_destroy_index = 0;
@@ -724,7 +712,8 @@ void NO_INLINE Aggregator::convertToBlockImplFinal(
             bool is_state = aggregate_functions[destroy_index]->isState();
             bool destroy_place_after_insert = !is_state;
 
-            aggregate_functions[destroy_index]->insertResultIntoBatch(0, places.size(), places.data(), offset, *final_aggregate_column, arena, destroy_place_after_insert);
+            aggregate_functions[destroy_index]->insertResultIntoBatch(
+                0, places.size(), places.data(), offset, *final_aggregate_column, arena, destroy_place_after_insert);
         }
     }
     catch (...)
@@ -744,10 +733,7 @@ void NO_INLINE Aggregator::convertToBlockImplFinal(
 
 template <typename Method, typename Table>
 void NO_INLINE Aggregator::convertToBlockImplNotFinal(
-    Method & method,
-    Table & data,
-    const MutableColumns & key_columns,
-    AggregateColumnsData & aggregate_columns) const
+    Method & method, Table & data, const MutableColumns & key_columns, AggregateColumnsData & aggregate_columns) const
 {
 #if 0 // TODO: enable shuffle in AggregationMethodKeysFixed
     std::vector<MutableColumn *> raw_key_columns;
@@ -760,25 +746,22 @@ void NO_INLINE Aggregator::convertToBlockImplNotFinal(
 #endif
     const auto & key_sizes_ref = key_sizes;
 
-    data.forEachValue([&](const auto & key, auto & mapped)
-    {
-        method.insertKeyIntoColumns(key, key_columns, key_sizes_ref);
+    data.forEachValue(
+        [&](const auto & key, auto & mapped)
+        {
+            method.insertKeyIntoColumns(key, key_columns, key_sizes_ref);
 
-        /// reserved, so push_back does not throw exceptions
-        for (size_t i = 0; i < params.aggregates_size; ++i)
-            aggregate_columns[i]->Append(reinterpret_cast<uint64_t>(mapped + offsets_of_aggregate_states[i])).ok();
+            /// reserved, so push_back does not throw exceptions
+            for (size_t i = 0; i < params.aggregates_size; ++i)
+                aggregate_columns[i]->Append(reinterpret_cast<uint64_t>(mapped + offsets_of_aggregate_states[i])).ok();
 
-        mapped = nullptr;
-    });
+            mapped = nullptr;
+        });
 }
 
 
 template <typename Filler>
-Block Aggregator::prepareBlockAndFill(
-    AggregatedDataVariants & /*data_variants*/,
-    bool final,
-    size_t rows,
-    Filler && filler) const
+Block Aggregator::prepareBlockAndFill(AggregatedDataVariants & data_variants, bool final, size_t rows, Filler && filler) const
 {
     Header header = getHeader(final);
 
@@ -797,10 +780,8 @@ Block Aggregator::prepareBlockAndFill(
 
             /// The ColumnAggregateFunction column captures the shared ownership of the arena with the aggregate function states.
             auto & column_aggregate_func = *aggregate_columns[i];
-#if 0
-            for (auto & pool : data_variants.aggregates_pools)
+            for (const auto & pool : data_variants.aggregates_pools)
                 column_aggregate_func.addArena(pool);
-#endif
             aggregate_columns_data[i] = &column_aggregate_func.getData();
             aggregate_columns_data[i]->Reserve(rows).ok();
         }
@@ -842,11 +823,9 @@ Block Aggregator::prepareBlockAndFillWithoutKey(AggregatedDataVariants & data_va
 {
     size_t rows = 1;
 
-    auto filler = [&data_variants, this](
-        MutableColumns & key_columns,
-        AggregateColumnsData & aggregate_columns,
-        MutableColumns & final_aggregate_columns,
-        bool final_)
+    auto filler
+        = [&data_variants, this](
+              MutableColumns & key_columns, AggregateColumnsData & aggregate_columns, MutableColumns & final_aggregate_columns, bool final_)
     {
         if (data_variants.type == AggregatedDataVariants::Type::without_key || params.overflow_row)
         {
@@ -888,22 +867,25 @@ Block Aggregator::prepareBlockAndFillSingleLevel(AggregatedDataVariants & data_v
 {
     size_t rows = data_variants.sizeWithoutOverflowRow();
 
-    auto filler = [&data_variants, this](
-        MutableColumns & key_columns,
-        AggregateColumnsData & aggregate_columns,
-        MutableColumns & final_aggregate_columns,
-        bool final_)
+    auto filler
+        = [&data_variants, this](
+              MutableColumns & key_columns, AggregateColumnsData & aggregate_columns, MutableColumns & final_aggregate_columns, bool final_)
     {
-    #define M(NAME) \
-        else if (data_variants.type == AggregatedDataVariants::Type::NAME) \
-            convertToBlockImpl(*data_variants.NAME, data_variants.NAME->data, \
-                key_columns, aggregate_columns, final_aggregate_columns, data_variants.aggregates_pool, final_);
-
-        if (false) {} // NOLINT
+#define M(NAME) \
+    else if (data_variants.type == AggregatedDataVariants::Type::NAME) convertToBlockImpl( \
+        *data_variants.NAME, \
+        data_variants.NAME->data, \
+        key_columns, \
+        aggregate_columns, \
+        final_aggregate_columns, \
+        data_variants.aggregates_pool, \
+        final_);
+        if (false)
+        {
+        } // NOLINT
         APPLY_FOR_AGGREGATED_VARIANTS(M)
-    #undef M
-        else
-            throw Exception("Unknown aggregated data variant.");
+#undef M
+        else throw Exception("Unknown aggregated data variant.");
     };
 
     return prepareBlockAndFill(data_variants, final, rows, filler);
@@ -919,8 +901,8 @@ BlocksList Aggregator::convertToBlocks(AggregatedDataVariants & data_variants, b
         return blocks;
 
     if (data_variants.without_key)
-        blocks.emplace_back(prepareBlockAndFillWithoutKey(
-            data_variants, final, data_variants.type != AggregatedDataVariants::Type::without_key));
+        blocks.emplace_back(
+            prepareBlockAndFillWithoutKey(data_variants, final, data_variants.type != AggregatedDataVariants::Type::without_key));
 
     if (data_variants.type != AggregatedDataVariants::Type::without_key)
     {
@@ -939,89 +921,78 @@ BlocksList Aggregator::convertToBlocks(AggregatedDataVariants & data_variants, b
 
 
 template <typename Method, typename Table>
-void NO_INLINE Aggregator::mergeDataImpl(
-    Table & table_dst,
-    Table & table_src,
-    Arena * arena) const
+void NO_INLINE Aggregator::mergeDataImpl(Table & table_dst, Table & table_src, Arena * arena) const
 {
-    table_src.mergeToViaEmplace(table_dst, [&](AggregateDataPtr & __restrict dst, AggregateDataPtr & __restrict src, bool inserted)
-    {
-        if (!inserted)
+    table_src.mergeToViaEmplace(
+        table_dst,
+        [&](AggregateDataPtr & __restrict dst, AggregateDataPtr & __restrict src, bool inserted)
         {
+            if (!inserted)
             {
-                for (size_t i = 0; i < params.aggregates_size; ++i)
-                    aggregate_functions[i]->merge(dst + offsets_of_aggregate_states[i], src + offsets_of_aggregate_states[i], arena);
+                {
+                    for (size_t i = 0; i < params.aggregates_size; ++i)
+                        aggregate_functions[i]->merge(dst + offsets_of_aggregate_states[i], src + offsets_of_aggregate_states[i], arena);
 
-                for (size_t i = 0; i < params.aggregates_size; ++i)
-                    aggregate_functions[i]->destroy(src + offsets_of_aggregate_states[i]);
+                    for (size_t i = 0; i < params.aggregates_size; ++i)
+                        aggregate_functions[i]->destroy(src + offsets_of_aggregate_states[i]);
+                }
             }
-        }
-        else
-        {
-            dst = src;
-        }
+            else
+            {
+                dst = src;
+            }
 
-        src = nullptr;
-    });
+            src = nullptr;
+        });
 
     table_src.clearAndShrink();
 }
 
 
 template <typename Method, typename Table>
-void NO_INLINE Aggregator::mergeDataNoMoreKeysImpl(
-    Table & table_dst,
-    AggregatedDataWithoutKey & overflows,
-    Table & table_src,
-    Arena * arena) const
+void NO_INLINE
+Aggregator::mergeDataNoMoreKeysImpl(Table & table_dst, AggregatedDataWithoutKey & overflows, Table & table_src, Arena * arena) const
 {
-    table_src.mergeToViaFind(table_dst, [&](AggregateDataPtr dst, AggregateDataPtr & src, bool found)
-    {
-        AggregateDataPtr res_data = found ? dst : overflows;
-
-        for (size_t i = 0; i < params.aggregates_size; ++i)
-            aggregate_functions[i]->merge(
-                res_data + offsets_of_aggregate_states[i],
-                src + offsets_of_aggregate_states[i],
-                arena);
-
-        for (size_t i = 0; i < params.aggregates_size; ++i)
-            aggregate_functions[i]->destroy(src + offsets_of_aggregate_states[i]);
-
-        src = nullptr;
-    });
-    table_src.clearAndShrink();
-}
-
-template <typename Method, typename Table>
-void NO_INLINE Aggregator::mergeDataOnlyExistingKeysImpl(
-    Table & table_dst,
-    Table & table_src,
-    Arena * arena) const
-{
-    table_src.mergeToViaFind(table_dst,
+    table_src.mergeToViaFind(
+        table_dst,
         [&](AggregateDataPtr dst, AggregateDataPtr & src, bool found)
-    {
-        if (!found)
-            return;
+        {
+            AggregateDataPtr res_data = found ? dst : overflows;
 
-        for (size_t i = 0; i < params.aggregates_size; ++i)
-            aggregate_functions[i]->merge(
-                dst + offsets_of_aggregate_states[i],
-                src + offsets_of_aggregate_states[i],
-                arena);
+            for (size_t i = 0; i < params.aggregates_size; ++i)
+                aggregate_functions[i]->merge(res_data + offsets_of_aggregate_states[i], src + offsets_of_aggregate_states[i], arena);
 
-        for (size_t i = 0; i < params.aggregates_size; ++i)
-            aggregate_functions[i]->destroy(src + offsets_of_aggregate_states[i]);
+            for (size_t i = 0; i < params.aggregates_size; ++i)
+                aggregate_functions[i]->destroy(src + offsets_of_aggregate_states[i]);
 
-        src = nullptr;
-    });
+            src = nullptr;
+        });
+    table_src.clearAndShrink();
+}
+
+template <typename Method, typename Table>
+void NO_INLINE Aggregator::mergeDataOnlyExistingKeysImpl(Table & table_dst, Table & table_src, Arena * arena) const
+{
+    table_src.mergeToViaFind(
+        table_dst,
+        [&](AggregateDataPtr dst, AggregateDataPtr & src, bool found)
+        {
+            if (!found)
+                return;
+
+            for (size_t i = 0; i < params.aggregates_size; ++i)
+                aggregate_functions[i]->merge(dst + offsets_of_aggregate_states[i], src + offsets_of_aggregate_states[i], arena);
+
+            for (size_t i = 0; i < params.aggregates_size; ++i)
+                aggregate_functions[i]->destroy(src + offsets_of_aggregate_states[i]);
+
+            src = nullptr;
+        });
     table_src.clearAndShrink();
 }
 
 
-void NO_INLINE Aggregator::mergeWithoutKeyDataImpl(
-    ManyAggregatedDataVariants & non_empty_data) const
+void NO_INLINE Aggregator::mergeWithoutKeyDataImpl(ManyAggregatedDataVariants & non_empty_data) const
 {
     AggregatedDataVariantsPtr & res = non_empty_data[0];
 
@@ -1032,7 +1003,8 @@ void NO_INLINE Aggregator::mergeWithoutKeyDataImpl(
         AggregatedDataWithoutKey & current_data = non_empty_data[result_num]->without_key;
 
         for (size_t i = 0; i < params.aggregates_size; ++i)
-            aggregate_functions[i]->merge(res_data + offsets_of_aggregate_states[i], current_data + offsets_of_aggregate_states[i], res->aggregates_pool);
+            aggregate_functions[i]->merge(
+                res_data + offsets_of_aggregate_states[i], current_data + offsets_of_aggregate_states[i], res->aggregates_pool);
 
         for (size_t i = 0; i < params.aggregates_size; ++i)
             aggregate_functions[i]->destroy(current_data + offsets_of_aggregate_states[i]);
@@ -1043,8 +1015,7 @@ void NO_INLINE Aggregator::mergeWithoutKeyDataImpl(
 
 
 template <typename Method>
-void NO_INLINE Aggregator::mergeSingleLevelDataImpl(
-    ManyAggregatedDataVariants & non_empty_data) const
+void NO_INLINE Aggregator::mergeSingleLevelDataImpl(ManyAggregatedDataVariants & non_empty_data) const
 {
     AggregatedDataVariantsPtr & res = non_empty_data[0];
     bool no_more_keys = false;
@@ -1060,26 +1031,18 @@ void NO_INLINE Aggregator::mergeSingleLevelDataImpl(
         if (!no_more_keys)
         {
             {
-                mergeDataImpl<Method>(
-                    getDataVariant<Method>(*res).data,
-                    getDataVariant<Method>(current).data,
-                    res->aggregates_pool);
+                mergeDataImpl<Method>(getDataVariant<Method>(*res).data, getDataVariant<Method>(current).data, res->aggregates_pool);
             }
         }
         else if (res->without_key)
         {
             mergeDataNoMoreKeysImpl<Method>(
-                getDataVariant<Method>(*res).data,
-                res->without_key,
-                getDataVariant<Method>(current).data,
-                res->aggregates_pool);
+                getDataVariant<Method>(*res).data, res->without_key, getDataVariant<Method>(current).data, res->aggregates_pool);
         }
         else
         {
             mergeDataOnlyExistingKeysImpl<Method>(
-                getDataVariant<Method>(*res).data,
-                getDataVariant<Method>(current).data,
-                res->aggregates_pool);
+                getDataVariant<Method>(*res).data, getDataVariant<Method>(current).data, res->aggregates_pool);
         }
 
         /// `current` will not destroy the states of aggregate functions in the destructor
@@ -1090,12 +1053,12 @@ void NO_INLINE Aggregator::mergeSingleLevelDataImpl(
 #define M(NAME) \
     template void NO_INLINE Aggregator::mergeSingleLevelDataImpl<decltype(AggregatedDataVariants::NAME)::element_type>( \
         ManyAggregatedDataVariants & non_empty_data) const;
-    APPLY_FOR_AGGREGATED_VARIANTS(M)
+APPLY_FOR_AGGREGATED_VARIANTS(M)
 #undef M
 
 template <typename Method>
-void NO_INLINE Aggregator::mergeBucketImpl(
-    ManyAggregatedDataVariants & data, Int32 bucket, Arena * arena, std::atomic<bool> * is_cancelled) const
+void NO_INLINE
+Aggregator::mergeBucketImpl(ManyAggregatedDataVariants & data, Int32 bucket, Arena * arena, std::atomic<bool> * is_cancelled) const
 {
     /// We merge all aggregation results to the first.
     AggregatedDataVariantsPtr & res = data[0];
@@ -1108,9 +1071,7 @@ void NO_INLINE Aggregator::mergeBucketImpl(
 
         {
             mergeDataImpl<Method>(
-                getDataVariant<Method>(*res).data.impls[bucket],
-                getDataVariant<Method>(current).data.impls[bucket],
-                arena);
+                getDataVariant<Method>(*res).data.impls[bucket], getDataVariant<Method>(current).data.impls[bucket], arena);
         }
     }
 }
@@ -1132,11 +1093,11 @@ ManyAggregatedDataVariants Aggregator::prepareVariantsToMerge(ManyAggregatedData
     if (non_empty_data.size() > 1)
     {
         /// Sort the states in descending order so that the merge is more efficient (since all states are merged into the first).
-        std::sort(non_empty_data.begin(), non_empty_data.end(),
+        std::sort(
+            non_empty_data.begin(),
+            non_empty_data.end(),
             [](const AggregatedDataVariantsPtr & lhs, const AggregatedDataVariantsPtr & rhs)
-            {
-                return lhs->sizeWithoutOverflowRow() > rhs->sizeWithoutOverflowRow();
-            });
+            { return lhs->sizeWithoutOverflowRow() > rhs->sizeWithoutOverflowRow(); });
     }
 
     AggregatedDataVariantsPtr & first = non_empty_data[0];
@@ -1149,8 +1110,8 @@ ManyAggregatedDataVariants Aggregator::prepareVariantsToMerge(ManyAggregatedData
         /** Elements from the remaining sets can be moved to the first data set.
           * Therefore, it must own all the arenas of all other sets.
           */
-        first->aggregates_pools.insert(first->aggregates_pools.end(),
-            non_empty_data[i]->aggregates_pools.begin(), non_empty_data[i]->aggregates_pools.end());
+        first->aggregates_pools.insert(
+            first->aggregates_pools.end(), non_empty_data[i]->aggregates_pools.begin(), non_empty_data[i]->aggregates_pools.end());
     }
 
     return non_empty_data;
@@ -1158,11 +1119,7 @@ ManyAggregatedDataVariants Aggregator::prepareVariantsToMerge(ManyAggregatedData
 
 template <bool no_more_keys, typename Method, typename Table>
 void NO_INLINE Aggregator::mergeStreamsImplCase(
-    Block & block,
-    Arena * aggregates_pool,
-    Method & method [[maybe_unused]],
-    Table & data,
-    AggregateDataPtr overflow_row) const
+    Block & block, Arena * aggregates_pool, Method & method [[maybe_unused]], Table & data, AggregateDataPtr overflow_row) const
 {
     ColumnRawPtrs key_columns(params.keys_size);
     std::vector<const ColumnAggregateFunction *> aggregate_columns(params.aggregates_size);
@@ -1219,10 +1176,7 @@ void NO_INLINE Aggregator::mergeStreamsImplCase(
     {
         /// Merge state of aggregate functions.
         aggregate_functions[j]->mergeBatch(
-            0, rows,
-            places.get(), offsets_of_aggregate_states[j],
-            aggregate_columns[j]->rawData(),
-            aggregates_pool);
+            0, rows, places.get(), offsets_of_aggregate_states[j], aggregate_columns[j]->rawData(), aggregates_pool);
     }
 
     /// Early release memory.
@@ -1231,12 +1185,7 @@ void NO_INLINE Aggregator::mergeStreamsImplCase(
 
 template <typename Method, typename Table>
 void NO_INLINE Aggregator::mergeStreamsImpl(
-    Block & block,
-    Arena * aggregates_pool,
-    Method & method,
-    Table & data,
-    AggregateDataPtr overflow_row,
-    bool no_more_keys) const
+    Block & block, Arena * aggregates_pool, Method & method, Table & data, AggregateDataPtr overflow_row, bool no_more_keys) const
 {
     if (!no_more_keys)
         mergeStreamsImplCase<false>(block, aggregates_pool, method, data, overflow_row);
@@ -1245,9 +1194,7 @@ void NO_INLINE Aggregator::mergeStreamsImpl(
 }
 
 
-void NO_INLINE Aggregator::mergeWithoutKeyStreamsImpl(
-    Block & block,
-    AggregatedDataVariants & result) const
+void NO_INLINE Aggregator::mergeWithoutKeyStreamsImpl(Block & block, AggregatedDataVariants & result) const
 {
     std::vector<const ColumnAggregateFunction *> aggregate_columns(params.aggregates_size);
 
@@ -1270,8 +1217,8 @@ void NO_INLINE Aggregator::mergeWithoutKeyStreamsImpl(
     {
         /// Adding Values
         for (size_t i = 0; i < params.aggregates_size; ++i)
-            aggregate_functions[i]->merge(res + offsets_of_aggregate_states[i],
-                                          aggregate_columns[i]->rawData()[row], result.aggregates_pool);
+            aggregate_functions[i]->merge(
+                res + offsets_of_aggregate_states[i], aggregate_columns[i]->rawData()[row], result.aggregates_pool);
     }
 
     /// Early release memory.
@@ -1300,8 +1247,7 @@ bool Aggregator::mergeOnBlock(Block block, AggregatedDataVariants & result, bool
 
     APPLY_FOR_AGGREGATED_VARIANTS(M)
 #undef M
-    else if (result.type != AggregatedDataVariants::Type::without_key)
-        throw Exception("Unknown aggregated data variant.");
+    else if (result.type != AggregatedDataVariants::Type::without_key) throw Exception("Unknown aggregated data variant.");
 
     size_t result_size = result.sizeWithoutOverflowRow();
 
@@ -1379,14 +1325,13 @@ void Aggregator::mergeBlocks(BucketToBlocks && bucket_to_blocks, AggregatedDataV
             if (result.type == AggregatedDataVariants::Type::without_key /*|| block.info.is_overflows*/)
                 mergeWithoutKeyStreamsImpl(block, result);
 
-        #define M(NAME) \
-            else if (result.type == AggregatedDataVariants::Type::NAME) \
-                mergeStreamsImpl(block, result.aggregates_pool, *result.NAME, result.NAME->data, result.without_key, no_more_keys);
+#define M(NAME) \
+    else if (result.type == AggregatedDataVariants::Type::NAME) \
+        mergeStreamsImpl(block, result.aggregates_pool, *result.NAME, result.NAME->data, result.without_key, no_more_keys);
 
             APPLY_FOR_AGGREGATED_VARIANTS(M)
-        #undef M
-            else if (result.type != AggregatedDataVariants::Type::without_key)
-                throw Exception("Unknown aggregated data variant.");
+#undef M
+            else if (result.type != AggregatedDataVariants::Type::without_key) throw Exception("Unknown aggregated data variant.");
         }
     }
 }
@@ -1409,16 +1354,16 @@ Block Aggregator::mergeBlocks(BlocksList & blocks, bool final)
     auto merge_method = method_chosen;
 
 #define APPLY_FOR_VARIANTS_THAT_MAY_USE_BETTER_HASH_FUNCTION(M) \
-        M(key64)            \
-        M(key_string)       \
-        M(key_fixed_string) \
-        M(keys128)          \
-        M(keys256)          \
-        M(serialized)       \
+    M(key64) \
+    M(key_string) \
+    M(key_fixed_string) \
+    M(keys128) \
+    M(keys256) \
+    M(serialized)
 
 #define M(NAME) \
     if (merge_method == AggregatedDataVariants::Type::NAME) \
-        merge_method = AggregatedDataVariants::Type::NAME ## _hash64; \
+        merge_method = AggregatedDataVariants::Type::NAME##_hash64;
 
     APPLY_FOR_VARIANTS_THAT_MAY_USE_BETTER_HASH_FUNCTION(M)
 #undef M
@@ -1444,14 +1389,13 @@ Block Aggregator::mergeBlocks(BlocksList & blocks, bool final)
         if (result.type == AggregatedDataVariants::Type::without_key /*|| is_overflows*/)
             mergeWithoutKeyStreamsImpl(block, result);
 
-    #define M(NAME) \
-        else if (result.type == AggregatedDataVariants::Type::NAME) \
-            mergeStreamsImpl(block, result.aggregates_pool, *result.NAME, result.NAME->data, nullptr, false);
+#define M(NAME) \
+    else if (result.type == AggregatedDataVariants::Type::NAME) \
+        mergeStreamsImpl(block, result.aggregates_pool, *result.NAME, result.NAME->data, nullptr, false);
 
         APPLY_FOR_AGGREGATED_VARIANTS(M)
-    #undef M
-        else if (result.type != AggregatedDataVariants::Type::without_key)
-            throw Exception("Unknown aggregated data variant.");
+#undef M
+        else if (result.type != AggregatedDataVariants::Type::without_key) throw Exception("Unknown aggregated data variant.");
     }
 
     Block block;
@@ -1475,20 +1419,21 @@ Block Aggregator::mergeBlocks(BlocksList & blocks, bool final)
 template <typename Method, typename Table>
 void NO_INLINE Aggregator::destroyImpl(Table & table) const
 {
-    table.forEachMapped([&](AggregateDataPtr & data)
-    {
-        /** If an exception (usually a lack of memory, the MemoryTracker throws) arose
+    table.forEachMapped(
+        [&](AggregateDataPtr & data)
+        {
+            /** If an exception (usually a lack of memory, the MemoryTracker throws) arose
           *  after inserting the key into a hash table, but before creating all states of aggregate functions,
           *  then data will be equal nullptr.
           */
-        if (nullptr == data)
-            return;
+            if (nullptr == data)
+                return;
 
-        for (size_t i = 0; i < params.aggregates_size; ++i)
-            aggregate_functions[i]->destroy(data + offsets_of_aggregate_states[i]);
+            for (size_t i = 0; i < params.aggregates_size; ++i)
+                aggregate_functions[i]->destroy(data + offsets_of_aggregate_states[i]);
 
-        data = nullptr;
-    });
+            data = nullptr;
+        });
 }
 
 
@@ -1516,14 +1461,14 @@ void Aggregator::destroyAllAggregateStates(AggregatedDataVariants & result) cons
         destroyWithoutKey(result);
 
 #define M(NAME) \
-    else if (result.type == AggregatedDataVariants::Type::NAME) \
-        destroyImpl<decltype(result.NAME)::element_type>(result.NAME->data);
+    else if (result.type == AggregatedDataVariants::Type::NAME) destroyImpl<decltype(result.NAME)::element_type>(result.NAME->data);
 
-    if (false) {} // NOLINT
+    if (false)
+    {
+    } // NOLINT
     APPLY_FOR_AGGREGATED_VARIANTS(M)
 #undef M
-    else if (result.type != AggregatedDataVariants::Type::without_key)
-        throw Exception("Unknown aggregated data variant.");
+    else if (result.type != AggregatedDataVariants::Type::without_key) throw Exception("Unknown aggregated data variant.");
 }
 
 }

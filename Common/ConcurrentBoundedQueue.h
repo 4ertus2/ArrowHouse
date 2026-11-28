@@ -1,11 +1,11 @@
 #pragma once
 
-#include <deque>
-#include <type_traits>
 #include <atomic>
 #include <condition_variable>
+#include <deque>
 #include <mutex>
 #include <optional>
+#include <type_traits>
 
 #include <common/MoveOrCopyIfThrow.h>
 
@@ -30,8 +30,8 @@ private:
 
     size_t max_fill = 0;
 
-    template <bool back, typename ... Args>
-    bool emplaceImpl(std::optional<UInt64> timeout_milliseconds, Args &&...args)
+    template <bool back, typename... Args>
+    bool emplaceImpl(std::optional<UInt64> timeout_milliseconds, Args &&... args)
     {
         {
             std::unique_lock<std::mutex> queue_lock(queue_mutex);
@@ -103,27 +103,18 @@ private:
     }
 
 public:
-
     explicit ConcurrentBoundedQueue(size_t max_fill_)
         : max_fill(max_fill_)
-    {}
-
-    /// Returns false if queue is finished
-    [[nodiscard]] bool pushFront(const T & x)
     {
-        return emplaceImpl</* back= */ false>(/* timeout_milliseconds= */ std::nullopt, x);
     }
 
     /// Returns false if queue is finished
-    [[nodiscard]] bool push(const T & x)
-    {
-        return emplace(x);
-    }
+    [[nodiscard]] bool pushFront(const T & x) { return emplaceImpl</* back= */ false>(/* timeout_milliseconds= */ std::nullopt, x); }
 
-    [[nodiscard]] bool push(T && x)
-    {
-        return emplace(std::move(x));
-    }
+    /// Returns false if queue is finished
+    [[nodiscard]] bool push(const T & x) { return emplace(x); }
+
+    [[nodiscard]] bool push(T && x) { return emplace(std::move(x)); }
 
     /// Returns false if queue is finished
     template <typename... Args>
@@ -133,15 +124,9 @@ public:
     }
 
     /// Returns false if queue is finished or object was not pushed during timeout
-    [[nodiscard]] bool tryPush(const T & x, UInt64 milliseconds = 0)
-    {
-        return emplaceImpl</* back= */ true>(milliseconds, x);
-    }
+    [[nodiscard]] bool tryPush(const T & x, UInt64 milliseconds = 0) { return emplaceImpl</* back= */ true>(milliseconds, x); }
 
-    [[nodiscard]] bool tryPush(T && x, UInt64 milliseconds = 0)
-    {
-        return emplaceImpl</* back= */ true>(milliseconds, std::move(x));
-    }
+    [[nodiscard]] bool tryPush(T && x, UInt64 milliseconds = 0) { return emplaceImpl</* back= */ true>(milliseconds, std::move(x)); }
 
     /// Returns false if queue is finished or object was not emplaced during timeout
     template <typename... Args>
@@ -151,16 +136,10 @@ public:
     }
 
     /// Returns false if queue is finished and empty
-    [[nodiscard]] bool pop(T & x)
-    {
-        return popImpl</* front= */ true>(x, std::nullopt /*timeout in milliseconds*/);
-    }
+    [[nodiscard]] bool pop(T & x) { return popImpl</* front= */ true>(x, std::nullopt /*timeout in milliseconds*/); }
 
     /// Returns false if queue is (finished and empty) or (object was not popped during timeout)
-    [[nodiscard]] bool tryPop(T & x, UInt64 milliseconds)
-    {
-        return popImpl</* front= */ true>(x, milliseconds);
-    }
+    [[nodiscard]] bool tryPop(T & x, UInt64 milliseconds) { return popImpl</* front= */ true>(x, milliseconds); }
 
     /// Returns false if queue is empty.
     [[nodiscard]] bool tryPop(T & x)

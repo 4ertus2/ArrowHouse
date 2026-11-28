@@ -158,7 +158,10 @@ struct StringHashTableLookupResult
 {
     Mapped * mapped_ptr;
     StringHashTableLookupResult() { }
-    StringHashTableLookupResult(Mapped * mapped_ptr_) : mapped_ptr(mapped_ptr_) { }
+    StringHashTableLookupResult(Mapped * mapped_ptr_)
+        : mapped_ptr(mapped_ptr_)
+    {
+    }
     StringHashTableLookupResult(std::nullptr_t) { }
     const VoidKey getKey() const { return {}; }
     auto & getMapped() { return *mapped_ptr; }
@@ -219,7 +222,14 @@ public:
     {
     }
 
-    StringHashTable(StringHashTable && rhs) : m1(std::move(rhs.m1)), m2(std::move(rhs.m2)), m3(std::move(rhs.m3)), ms(std::move(rhs.ms)) { }
+    StringHashTable(StringHashTable && rhs) noexcept
+        : m0(std::move(rhs.m0))
+        , m1(std::move(rhs.m1))
+        , m2(std::move(rhs.m2))
+        , m3(std::move(rhs.m3))
+        , ms(std::move(rhs.ms))
+    {
+    }
 
     ~StringHashTable() = default;
 
@@ -271,7 +281,7 @@ public:
                 if ((reinterpret_cast<uintptr_t>(p) & 2048) == 0)
                 {
                     memcpy(&n[0], p, 8);
-                    n[0] &= -1ul >> s;
+                    n[0] &= -1ULL >> s;
                 }
                 else
                 {
@@ -312,7 +322,11 @@ public:
         LookupResult & mapped;
         bool & inserted;
 
-        EmplaceCallable(LookupResult & mapped_, bool & inserted_) : mapped(mapped_), inserted(inserted_) { }
+        EmplaceCallable(LookupResult & mapped_, bool & inserted_)
+            : mapped(mapped_)
+            , inserted(inserted_)
+        {
+        }
 
         template <typename Map, typename KeyHolder>
         void ALWAYS_INLINE operator()(Map & map, KeyHolder && key_holder, size_t hash)

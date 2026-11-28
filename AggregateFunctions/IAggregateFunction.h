@@ -36,7 +36,8 @@ class IAggregateFunction : public std::enable_shared_from_this<IAggregateFunctio
 {
 public:
     IAggregateFunction(const DataTypes & argument_types_, const Array & parameters_)
-        : argument_types(argument_types_), parameters(parameters_)
+        : argument_types(argument_types_)
+        , parameters(parameters_)
     {
     }
 
@@ -460,6 +461,7 @@ enum class AggFunctionId
     AGG_MAX = 4,
     AGG_SUM = 5,
     AGG_AVG = 6,
+    AGG_COUNT_DISTINCT = 7,
     //AGG_VAR = 7,
     //AGG_COVAR = 8,
     //AGG_STDDEV = 9,
@@ -472,7 +474,7 @@ enum class AggFunctionId
     //AGG_TOP_SUM = 16,
 };
 
-struct GroupByOptions : public arrow::compute::ScalarAggregateOptions
+struct GroupByOptions : public api::compute::ScalarAggregateOptions
 {
     // We have to return aggregates + aggregate keys in result.
     // We use pair {AGG_UNSPECIFIED, result_column} to specify a key.

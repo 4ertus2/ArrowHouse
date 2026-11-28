@@ -20,7 +20,10 @@ public:
       *  which are all either single-level, or are two-level.
       */
     MergingAndConvertingBlockInputStream(const Aggregator & aggregator_, ManyAggregatedDataVariants & data_, bool final_)
-        : aggregator(aggregator_), data(data_), final(final_), threads(1)
+        : aggregator(aggregator_)
+        , data(data_)
+        , final(final_)
+        , threads(1)
     {
         /// At least we need one arena in first data item per thread
         if (!data.empty() && threads > data[0]->aggregates_pools.size())
@@ -51,8 +54,7 @@ protected:
             if (first->type == AggregatedDataVariants::Type::without_key || aggregator.params.overflow_row)
             {
                 aggregator.mergeWithoutKeyDataImpl(data);
-                return aggregator.prepareBlockAndFillWithoutKey(
-                    *first, final, first->type != AggregatedDataVariants::Type::without_key);
+                return aggregator.prepareBlockAndFillWithoutKey(*first, final, first->type != AggregatedDataVariants::Type::without_key);
             }
         }
 
@@ -65,14 +67,15 @@ protected:
 
             ++current_bucket_num;
 
-        #define M(NAME) \
-            else if (first->type == AggregatedDataVariants::Type::NAME) \
-                aggregator.mergeSingleLevelDataImpl<decltype(first->NAME)::element_type>(data);
-            if (false) {} // NOLINT
+#define M(NAME) \
+    else if (first->type == AggregatedDataVariants::Type::NAME) \
+        aggregator.mergeSingleLevelDataImpl<decltype(first->NAME)::element_type>(data);
+            if (false)
+            {
+            } // NOLINT
             APPLY_FOR_AGGREGATED_VARIANTS(M)
-        #undef M
-            else
-                throw Exception("Unknown aggregated data variant.");
+#undef M
+            else throw Exception("Unknown aggregated data variant.");
 
             return aggregator.prepareBlockAndFillSingleLevel(*first, final);
         }
@@ -88,9 +91,8 @@ private:
     static constexpr Int32 NUM_BUCKETS = 256;
 };
 
-static std::unique_ptr<IBlockInputStream> mergeAndConvertToBlocks(Aggregator & aggregator,
-                                                                  ManyAggregatedDataVariants & data_variants,
-                                                                  bool final)
+static std::unique_ptr<IBlockInputStream>
+mergeAndConvertToBlocks(Aggregator & aggregator, ManyAggregatedDataVariants & data_variants, bool final)
 {
     ManyAggregatedDataVariants non_empty_data = aggregator.prepareVariantsToMerge(data_variants);
     if (non_empty_data.empty())
@@ -98,10 +100,7 @@ static std::unique_ptr<IBlockInputStream> mergeAndConvertToBlocks(Aggregator & a
     return std::make_unique<MergingAndConvertingBlockInputStream>(aggregator, non_empty_data, final);
 }
 
-Header AggregatingBlockInputStream::getHeader() const
-{
-    return aggregator.getHeader(final);
-}
+Header AggregatingBlockInputStream::getHeader() const { return aggregator.getHeader(final); }
 
 Block AggregatingBlockInputStream::readImpl()
 {
@@ -112,7 +111,7 @@ Block AggregatingBlockInputStream::readImpl()
 
         aggregator.execute(children.back(), *data_variants);
 
-        ManyAggregatedDataVariants many_data { data_variants };
+        ManyAggregatedDataVariants many_data{data_variants};
         impl = mergeAndConvertToBlocks(aggregator, many_data, final);
     }
 

@@ -18,11 +18,7 @@ function(add_contrib cmake_folder)
 
         file(GLOB contrib_files "${base_folder}/*")
         if (NOT contrib_files)
-            # Checking out *all* submodules takes > 5 min. Therefore, the smoke build ("FastTest") in CI initializes only the set of
-            # submodules minimally needed for a build and we cannot assume here that all submodules are populated.
-            message(STATUS "submodule ${base_folder} is missing or empty. to fix try run:")
-            message(STATUS "    git submodule update --init")
-            return()
+            message(FATAL_ERROR "managed dependency ${base_folder} is missing or empty; re-run CMake to fetch it")
         endif()
     endforeach()
 
@@ -30,7 +26,22 @@ function(add_contrib cmake_folder)
     add_subdirectory (${cmake_folder})
 endfunction()
 
-add_contrib (wyhash-cmake wyhash)
 add_contrib (cityhash102)
-add_contrib (xxHash-cmake xxHash)
 add_contrib (googletest-cmake googletest)
+
+# nanoarrow is required only by the shim variant: build just its static common
+# library from the managed source tree, without IPC/device/testing extras.
+if (AH_USE_NANOARROW)
+    if (NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/nanoarrow/CMakeLists.txt")
+        message(FATAL_ERROR "contrib/nanoarrow is missing; re-run CMake to fetch it")
+    endif ()
+    add_subdirectory(nanoarrow EXCLUDE_FROM_ALL)
+    add_library(ch_contrib::nanoarrow ALIAS nanoarrow_static)
+endif ()
+
+# Arrow sources live in the ClickHouse-compatible contrib/arrow path. The
+# ParquetBridge compiles the small runtime needed by ParquetRaw into the build
+# tree; the nano compute bridge lives in shim/arrow/compute.
+if (NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/arrow/cpp/src/parquet/column_reader.h")
+    message(FATAL_ERROR "contrib/arrow is missing; re-run CMake to fetch it")
+endif ()

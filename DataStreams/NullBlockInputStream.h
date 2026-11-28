@@ -10,7 +10,10 @@ namespace AH
 class NullBlockInputStream : public IBlockInputStream
 {
 public:
-    NullBlockInputStream(const Header & header_) : header(header_) {}
+    NullBlockInputStream(const Header & header_)
+        : header(header_)
+    {
+    }
 
     Header getHeader() const override { return header; }
 

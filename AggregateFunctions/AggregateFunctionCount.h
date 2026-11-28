@@ -5,8 +5,8 @@
 #pragma once
 #include "arrow_clickhouse_types.h"
 
-#include <AggregateFunctions/IAggregateFunction.h>
 #include <AggregateFunctions/AggregateFunctionWrapper.h>
+#include <AggregateFunctions/IAggregateFunction.h>
 #include <Columns/ColumnsCommon.h>
 
 #include <array>
@@ -27,27 +27,25 @@ class AggregateFunctionCount final : public IAggregateFunctionDataHelper<Aggrega
 public:
     AggregateFunctionCount(const DataTypes & argument_types_)
         : IAggregateFunctionDataHelper(argument_types_, {})
-    {}
-
-    DataTypePtr getReturnType() const override
     {
-        return std::make_shared<DataTypeUInt64>();
     }
+
+    DataTypePtr getReturnType() const override { return std::make_shared<DataTypeUInt64>(); }
 
     bool allocatesMemoryInArena() const override { return false; }
 
-    void add(AggregateDataPtr __restrict place, const IColumn **, size_t, Arena *) const override
-    {
-        ++data(place).count;
-    }
+    void add(AggregateDataPtr __restrict place, const IColumn **, size_t, Arena *) const override { ++data(place).count; }
 
     void addBatchSinglePlace(
-        size_t row_begin,
-        size_t row_end,
-        AggregateDataPtr __restrict place,
-        const IColumn ** columns,
-        Arena *) const override
+        size_t row_begin, size_t row_end, AggregateDataPtr __restrict place, const IColumn ** columns, Arena *) const override
     {
+        /// COUNT(*) has no argument columns.
+        if (getArgumentTypes().empty())
+        {
+            data(place).count += row_end - row_begin;
+            return;
+        }
+
         const auto & column = *columns[0];
         if (auto * flags = column.null_bitmap_data())
         {
@@ -77,7 +75,8 @@ class WrappedCount final : public ArrowAggregateFunctionWrapper
 public:
     WrappedCount(std::string name)
         : ArrowAggregateFunctionWrapper(std::move(name))
-    {}
+    {
+    }
 
     AggregateFunctionPtr getHouseFunction(const DataTypes & argument_types) const override
     {

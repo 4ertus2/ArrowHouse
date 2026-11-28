@@ -6,6 +6,11 @@ This library is a modified ClickHouse (https://github.com/ClickHouse/ClickHouse/
 instead of DB::Block, arrow::Array and arrow::Builder instead of DB::IColumn and so on.
 The redefinition of types is in arrow_clickhouse_types.h header.
 
+The in-process Arrow C++ API is provided by a minimal header-only shim in `shim/` backed by the
+`contrib/nanoarrow` submodule. Parquet IO and scalar compute kernels use a small Arrow C++
+runtime that CMake compiles from the `contrib/arrow` submodule into the build tree, so no
+separate Arrow C++ installation or vendored binary is required.
+
 The library uses DataStreams primitives that were replaced by processors in ClickHouse 20.3. It's not possible to
 extract processors from ClickHouse code base. It's too monolithic and depends on specific multithreading model.
 

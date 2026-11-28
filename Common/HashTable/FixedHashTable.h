@@ -18,8 +18,11 @@ struct FixedHashTableCell
     using mapped_type = VoidMapped;
     bool full;
 
-    FixedHashTableCell() {} //-V730
-    FixedHashTableCell(const Key &, const State &) : full(true) {}
+    FixedHashTableCell() { } //-V730
+    FixedHashTableCell(const Key &, const State &)
+        : full(true)
+    {
+    }
 
     const VoidKey getKey() const { return {}; }
     VoidMapped getMapped() const { return {}; }
@@ -81,9 +84,9 @@ struct FixedHashTableCalculatedSize
         return true;
     }
 
-    void increaseSize() {}
-    void clearSize() {}
-    void setSize(size_t) {}
+    void increaseSize() { }
+    void clearSize() { }
+    void setSize(size_t) { }
 };
 
 
@@ -148,8 +151,10 @@ protected:
         friend class FixedHashTable;
 
     public:
-        iterator_base() {}
-        iterator_base(Container * container_, cell_type * ptr_) : container(container_), ptr(ptr_)
+        iterator_base() { }
+        iterator_base(Container * container_, cell_type * ptr_)
+            : container(container_)
+            , ptr(ptr_)
         {
             cell.update(ptr - container->buf, ptr);
         }
@@ -175,7 +180,7 @@ protected:
                 cell.update(ptr - container->buf, ptr);
             return cell;
         }
-        auto * operator-> ()
+        auto * operator->()
         {
             if (cell.key != ptr - container->buf)
                 cell.update(ptr - container->buf, ptr);
@@ -203,7 +208,11 @@ public:
 
     FixedHashTable() { alloc(); }
 
-    FixedHashTable(FixedHashTable && rhs) : buf(nullptr) { *this = std::move(rhs); }
+    FixedHashTable(FixedHashTable && rhs)
+        : buf(nullptr)
+    {
+        *this = std::move(rhs);
+    }
 
     ~FixedHashTable()
     {
@@ -319,15 +328,9 @@ public:
         return const_iterator(this, buf ? buf + NUM_CELLS : buf);
     }
 
-    const_iterator cend() const
-    {
-        return end();
-    }
+    const_iterator cend() const { return end(); }
 
-    iterator end()
-    {
-        return iterator(this, buf ? buf + NUM_CELLS : buf);
-    }
+    iterator end() { return iterator(this, buf ? buf + NUM_CELLS : buf); }
 
 
 public:

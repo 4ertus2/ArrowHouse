@@ -12,7 +12,8 @@ class FilterColumnsBlockInputStream : public IBlockInputStream
 {
 public:
     FilterColumnsBlockInputStream(const InputStreamPtr & input, const Names & columns_to_save_, bool throw_if_column_not_found_)
-        : columns_to_save(columns_to_save_), throw_if_column_not_found(throw_if_column_not_found_)
+        : columns_to_save(columns_to_save_)
+        , throw_if_column_not_found(throw_if_column_not_found_)
     {
         children.push_back(input);
     }

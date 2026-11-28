@@ -87,10 +87,7 @@ struct ArenaKeyHolder
     Arena & pool;
 };
 
-inline StringRef & ALWAYS_INLINE keyHolderGetKey(AH::ArenaKeyHolder & holder)
-{
-    return holder.key;
-}
+inline StringRef & ALWAYS_INLINE keyHolderGetKey(AH::ArenaKeyHolder & holder) { return holder.key; }
 
 inline void ALWAYS_INLINE keyHolderPersistKey(AH::ArenaKeyHolder & holder)
 {
@@ -99,9 +96,7 @@ inline void ALWAYS_INLINE keyHolderPersistKey(AH::ArenaKeyHolder & holder)
     holder.key.data = holder.pool.insert(holder.key.data, holder.key.size);
 }
 
-inline void ALWAYS_INLINE keyHolderDiscardKey(AH::ArenaKeyHolder &)
-{
-}
+inline void ALWAYS_INLINE keyHolderDiscardKey(AH::ArenaKeyHolder &) { }
 
 /** SerializedKeyHolder is a key holder for a StringRef key that is already
   * serialized to an Arena. The key must be the last allocation in this Arena,
@@ -113,14 +108,9 @@ struct SerializedKeyHolder
     Arena & pool;
 };
 
-inline StringRef & ALWAYS_INLINE keyHolderGetKey(AH::SerializedKeyHolder & holder)
-{
-    return holder.key;
-}
+inline StringRef & ALWAYS_INLINE keyHolderGetKey(AH::SerializedKeyHolder & holder) { return holder.key; }
 
-inline void ALWAYS_INLINE keyHolderPersistKey(AH::SerializedKeyHolder &)
-{
-}
+inline void ALWAYS_INLINE keyHolderPersistKey(AH::SerializedKeyHolder &) { }
 
 inline void ALWAYS_INLINE keyHolderDiscardKey(AH::SerializedKeyHolder & holder)
 {

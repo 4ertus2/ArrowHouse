@@ -30,8 +30,14 @@ private:
         std::exception_ptr exception;
 
         OutputData() { }
-        OutputData(Block & block_) : block(block_) { }
-        OutputData(std::exception_ptr & exception_) : exception(exception_) { }
+        OutputData(Block & block_)
+            : block(block_)
+        {
+        }
+        OutputData(std::exception_ptr & exception_)
+            : exception(exception_)
+        {
+        }
     };
 
 public:
@@ -199,7 +205,10 @@ private:
 
     struct Handler
     {
-        Handler(UnionBlockInputStream & parent_) : parent(parent_) { }
+        Handler(UnionBlockInputStream & parent_)
+            : parent(parent_)
+        {
+        }
 
         void onBlock(Block && block, size_t /*thread_num*/) { std::ignore = parent.output_queue.push(Payload(block)); }
         bool onResetStream(size_t /*thread_num*/) { return false; }

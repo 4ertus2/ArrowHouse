@@ -3,15 +3,9 @@
 namespace AH
 {
 
-static int columnIndexByName(const Header & schema, const std::string & name)
-{
-    return schema->GetFieldIndex(name);
-}
+static int columnIndexByName(const Header & schema, const std::string & name) { return schema->GetFieldIndex(name); }
 
-static int columnIndexByName(const Header & schema, std::shared_ptr<arrow::Field> field)
-{
-    return schema->GetFieldIndex(field->name());
-}
+static int columnIndexByName(const Header & schema, std::shared_ptr<arrow::Field> field) { return schema->GetFieldIndex(field->name()); }
 
 static int columnIndexByName(const Header & schema, const SortColumnDescription & col_descr)
 {

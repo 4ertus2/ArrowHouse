@@ -18,8 +18,8 @@
 #include <Common/HashTable/HashTableKeyHolder.h>
 
 #ifdef DBMS_HASH_MAP_DEBUG_RESIZES
-#    include <iomanip>
-#    include <iostream>
+#include <iomanip>
+#include <iostream>
 #endif
 
 /** NOTE HashTable could only be used for memmoveable (position independent) types.
@@ -155,7 +155,10 @@ struct HashTableCell
     HashTableCell() { }
 
     /// Create a cell with the given key / key and value.
-    HashTableCell(const Key & key_, const State &) : key(key_) { }
+    HashTableCell(const Key & key_, const State &)
+        : key(key_)
+    {
+    }
 
     /// Get the key (externally).
     const Key & getKey() const { return key; }
@@ -352,7 +355,11 @@ struct AllocatorBufferDeleter<false, Allocator, Cell>
 template <typename Allocator, typename Cell>
 struct AllocatorBufferDeleter<true, Allocator, Cell>
 {
-    AllocatorBufferDeleter(Allocator & allocator_, size_t size_) : allocator(allocator_), size(size_) { }
+    AllocatorBufferDeleter(Allocator & allocator_, size_t size_)
+        : allocator(allocator_)
+        , size(size_)
+    {
+    }
 
     void operator()(Cell * buffer) const { allocator.free(buffer, size); }
 
@@ -597,7 +604,11 @@ protected:
 
     public:
         iterator_base() { }
-        iterator_base(Container * container_, cell_type * ptr_) : container(container_), ptr(ptr_) { }
+        iterator_base(Container * container_, cell_type * ptr_)
+            : container(container_)
+            , ptr(ptr_)
+        {
+        }
 
         bool operator==(const iterator_base & rhs) const { return ptr == rhs.ptr; }
         bool operator!=(const iterator_base & rhs) const { return ptr != rhs.ptr; }
@@ -675,7 +686,11 @@ public:
         alloc(grower);
     }
 
-    HashTable(HashTable && rhs) : buf(nullptr) { *this = std::move(rhs); }
+    HashTable(HashTable && rhs)
+        : buf(nullptr)
+    {
+        *this = std::move(rhs);
+    }
 
     ~HashTable()
     {
@@ -880,6 +895,7 @@ protected:
                 --m_size;
                 buf[place_value].setZero();
                 inserted = false;
+                keyHolderDiscardKey(key_holder);
                 throw;
             }
 

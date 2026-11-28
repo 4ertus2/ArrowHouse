@@ -8,10 +8,7 @@
 namespace AH
 {
 
-Header MergingAggregatedBlockInputStream::getHeader() const
-{
-    return aggregator.getHeader(final);
-}
+Header MergingAggregatedBlockInputStream::getHeader() const { return aggregator.getHeader(final); }
 
 
 Block MergingAggregatedBlockInputStream::readImpl()

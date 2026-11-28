@@ -41,7 +41,9 @@ public:
     using Fraction = AvgFraction<Numerator, Denominator>;
 
     explicit AggregateFunctionAvgBase(const DataTypes & argument_types_, UInt32 num_scale_ = 0, UInt32 denom_scale_ = 0)
-        : Base(argument_types_, {}), num_scale(num_scale_), denom_scale(denom_scale_)
+        : Base(argument_types_, {})
+        , num_scale(num_scale_)
+        , denom_scale(denom_scale_)
     {
     }
 
@@ -85,8 +87,17 @@ private:
     UInt32 denom_scale;
 };
 
+/// UInt64 values (UserID in ClickBench) do not fit a signed 64-bit sum, so
+/// accumulate them as `double`, like ClickHouse's AVG does. T is an Arrow type
+/// class, hence the C storage type comes from T::CType.
 template <typename T>
-using AvgFieldType = std::conditional_t<std::is_floating_point_v<T>, T, UInt64>;
+using AvgFieldType = std::conditional_t<
+    std::is_floating_point_v<typename arrow::TypeTraits<T>::CType>,
+    typename arrow::TypeTraits<T>::CType,
+    std::conditional_t<
+        std::is_same_v<typename arrow::TypeTraits<T>::CType, uint64_t>,
+        double,
+        std::conditional_t<std::is_signed_v<typename arrow::TypeTraits<T>::CType>, int64_t, uint64_t>>>;
 
 template <typename T>
 class AggregateFunctionAvg : public AggregateFunctionAvgBase<AvgFieldType<T>, UInt64, AggregateFunctionAvg<T>>
@@ -136,7 +147,10 @@ private:
 class WrappedAvg final : public ArrowAggregateFunctionWrapper
 {
 public:
-    WrappedAvg(std::string name) : ArrowAggregateFunctionWrapper(std::move(name)) { }
+    WrappedAvg(std::string name)
+        : ArrowAggregateFunctionWrapper(std::move(name))
+    {
+    }
 
     AggregateFunctionPtr getHouseFunction(const DataTypes & argument_types) const override
     {
@@ -149,37 +163,25 @@ public:
         if (argument_types.size() != 1)
             return {};
 
-        const DataTypePtr & type = argument_types[0];
+        using AvgTypeIds = arrow::TypeIdList<
+            arrow::Type::INT8,
+            arrow::Type::INT16,
+            arrow::Type::INT32,
+            arrow::Type::INT64,
+            arrow::Type::UINT8,
+            arrow::Type::UINT16,
+            arrow::Type::UINT32,
+            arrow::Type::UINT64,
+            arrow::Type::FLOAT,
+            arrow::Type::DOUBLE,
+            arrow::Type::DURATION>;
 
-        switch (type->id())
-        {
-            case arrow::Type::INT8:
-                return std::make_shared<AggFunc<arrow::Int8Type>>(argument_types);
-            case arrow::Type::INT16:
-                return std::make_shared<AggFunc<arrow::Int16Type>>(argument_types);
-            case arrow::Type::INT32:
-                return std::make_shared<AggFunc<arrow::Int32Type>>(argument_types);
-            case arrow::Type::INT64:
-                return std::make_shared<AggFunc<arrow::Int64Type>>(argument_types);
-            case arrow::Type::UINT8:
-                return std::make_shared<AggFunc<arrow::UInt8Type>>(argument_types);
-            case arrow::Type::UINT16:
-                return std::make_shared<AggFunc<arrow::UInt16Type>>(argument_types);
-            case arrow::Type::UINT32:
-                return std::make_shared<AggFunc<arrow::UInt32Type>>(argument_types);
-            case arrow::Type::UINT64:
-                return std::make_shared<AggFunc<arrow::UInt64Type>>(argument_types);
-            case arrow::Type::FLOAT:
-                return std::make_shared<AggFunc<arrow::FloatType>>(argument_types);
-            case arrow::Type::DOUBLE:
-                return std::make_shared<AggFunc<arrow::DoubleType>>(argument_types);
-            case arrow::Type::DURATION:
-                return std::make_shared<AggFunc<arrow::DurationType>>(argument_types);
-            default:
-                break;
-        }
-
-        return {};
+        return arrow::dispatchTypeOr(
+            argument_types[0]->id(),
+            AvgTypeIds{},
+            []() -> std::shared_ptr<IAggregateFunction> { return {}; },
+            [&](auto traits) -> std::shared_ptr<IAggregateFunction>
+            { return std::make_shared<AggFunc<typename decltype(traits)::Type>>(argument_types); });
     }
 };
 

@@ -11,7 +11,10 @@ namespace AH
 class GuardedBlockOutputStream : public IBlockOutputStream
 {
 public:
-    GuardedBlockOutputStream(OutputStreamPtr stream_) : stream(stream_) { }
+    GuardedBlockOutputStream(OutputStreamPtr stream_)
+        : stream(stream_)
+    {
+    }
 
     Header getHeader() const override
     {

@@ -25,7 +25,9 @@ public:
       * Columns corresponding to keys and arguments of aggregate functions must already be computed.
       */
     AggregatingBlockInputStream(const InputStreamPtr & input, const Aggregator::Params & params_, bool final_)
-        : params(params_), aggregator(params), final(final_)
+        : params(params_)
+        , aggregator(params)
+        , final(final_)
     {
         children.push_back(input);
     }

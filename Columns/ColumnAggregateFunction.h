@@ -19,7 +19,10 @@ public:
     static constexpr const char * FAMILY_NAME = "aggregate_function";
 
     DataTypeAggregateFunction(const AggregateFunctionPtr & function_, const DataTypes & argument_types_, const Array & parameters_)
-        : arrow::ExtensionType(arrow::uint64()), function(function_), argument_types(argument_types_), parameters(parameters_)
+        : arrow::ExtensionType(arrow::uint64())
+        , function(function_)
+        , argument_types(argument_types_)
+        , parameters(parameters_)
     {
     }
 
@@ -35,7 +38,8 @@ public:
     virtual arrow::Result<std::shared_ptr<arrow::DataType>>
     Deserialize(std::shared_ptr<arrow::DataType> /*storage_type*/, const std::string & /*serialized_data*/) const override
     {
-        return std::make_shared<DataTypeAggregateFunction>(AggregateFunctionPtr{}, DataTypes{}, Array{}); // TODO
+        return arrow::Result<std::shared_ptr<arrow::DataType>>(
+            std::make_shared<DataTypeAggregateFunction>(AggregateFunctionPtr{}, DataTypes{}, Array{})); // TODO
     }
 
     std::string Serialize() const override { return {}; } // TODO
@@ -75,13 +79,11 @@ private:
 class ColumnAggregateFunction final : public arrow::ExtensionArray
 {
 private:
-#if 0
     /// Arenas used by function states that are created elsewhere. We own these
     /// arenas in the sense of extending their lifetime, but do not modify them.
-    /// Even reading these arenas is unsafe, because they may be shared with
-    /// other data blocks and modified by other threads concurrently.
+    /// Aggregate states with arena-allocated data (for example MIN(String))
+    /// keep pointers into these arenas after the aggregation thread is gone.
     ConstArenas foreign_arenas;
-#endif
     /// Used for destroying states and for finalization of values.
     AggregateFunctionPtr func;
 
@@ -91,28 +93,83 @@ private:
 
 public:
     ColumnAggregateFunction(const std::shared_ptr<DataTypeAggregateFunction> & data_type)
-        : arrow::ExtensionArray(data_type, *arrow::MakeArrayOfNull(arrow::uint64(), 0)), func(data_type->getFunction())
+        : arrow::ExtensionArray(data_type, *arrow::MakeArrayOfNull(arrow::uint64(), 0))
+        , func(data_type->getFunction())
     {
     }
 
     explicit ColumnAggregateFunction(const std::shared_ptr<arrow::ArrayData> & data)
-        : arrow::ExtensionArray(data), func(std::static_pointer_cast<DataTypeAggregateFunction>(data->type)->getFunction())
+        : arrow::ExtensionArray(data)
+        , func(std::static_pointer_cast<DataTypeAggregateFunction>(data->type)->getFunction())
     {
     }
 
     ~ColumnAggregateFunction() override;
 
-    const arrow::UInt64Array & getData() const { return static_cast<arrow::UInt64Array &>(*storage()); }
+    void addArena(const ConstArenaPtr & arena) { foreign_arenas.push_back(arena); }
+
+#ifdef AH_USE_NANOARROW
+    /// The shim's storage() creates a temporary array, so return a copy that
+    /// keeps the typed array object alive for the caller.
+    arrow::UInt64Array getData() const { return static_cast<const arrow::UInt64Array &>(*storage()); }
+#else
+    const arrow::UInt64Array & getData() const { return static_cast<const arrow::UInt64Array &>(*storage()); }
+#endif
     const AggregateDataPtr * rawData() const { return reinterpret_cast<const AggregateDataPtr *>(getData().raw_values()); }
 };
 
+
+#ifdef AH_USE_NANOARROW
+
+class MutableColumnAggregateFunction final : public arrow::UInt64Builder
+{
+public:
+    MutableColumnAggregateFunction(
+        const std::shared_ptr<DataTypeAggregateFunction> & data_type_, arrow::MemoryPool * pool = arrow::default_memory_pool())
+        : arrow::UInt64Builder(pool)
+        , data_type(data_type_)
+    {
+        /// The finished array carries the extension data type, while the
+        /// storage layout is plain uint64 aggregate state pointers.
+        this->type_ = data_type;
+    }
+
+    DataTypePtr type() const override { return data_type; }
+
+    arrow::Status AppendNull() override { return arrow::Status(arrow::StatusCode::NotImplemented, __FUNCTION__); }
+    arrow::Status AppendNulls(int64_t) override { return arrow::Status(arrow::StatusCode::NotImplemented, __FUNCTION__); }
+    arrow::Status AppendEmptyValue() override { return arrow::Status(arrow::StatusCode::NotImplemented, __FUNCTION__); }
+    arrow::Status AppendEmptyValues(int64_t) override { return arrow::Status(arrow::StatusCode::NotImplemented, __FUNCTION__); }
+
+    arrow::Status FinishInternal(std::shared_ptr<arrow::ArrayData> * out) override { return arrow::ArrayBuilder::FinishInternal(out); }
+
+    arrow::UInt64Builder & getData() { return static_cast<arrow::UInt64Builder &>(*this); }
+
+    void addArena(const ArenaPtr & arena) { arenas.push_back(arena); }
+
+private:
+    std::shared_ptr<arrow::Array> makeArray(arrow::OwnedArrayPtr owner) override
+    {
+        auto column = std::make_shared<ColumnAggregateFunction>(std::make_shared<arrow::ArrayData>(data_type, std::move(owner)));
+        for (const auto & arena : arenas)
+            column->addArena(arena);
+        return column;
+    }
+
+    std::shared_ptr<DataTypeAggregateFunction> data_type;
+    ConstArenas arenas;
+};
+
+#else
 
 class MutableColumnAggregateFunction final : public arrow::ArrayBuilder
 {
 public:
     MutableColumnAggregateFunction(
         const std::shared_ptr<DataTypeAggregateFunction> & data_type_, arrow::MemoryPool * pool = arrow::default_memory_pool())
-        : arrow::ArrayBuilder(pool), data_type(data_type_), builder(std::make_shared<arrow::UInt64Builder>(pool))
+        : arrow::ArrayBuilder(pool)
+        , data_type(data_type_)
+        , builder(std::make_shared<arrow::UInt64Builder>(pool))
     {
     }
 
@@ -128,15 +185,19 @@ public:
         auto array = *builder->Finish();
         *out = array->data()->Copy();
         (*out)->type = data_type;
-        // TODO: add arenas
         return arrow::Status::OK();
     }
 
     arrow::UInt64Builder & getData() { return *builder; }
 
+    void addArena(const ArenaPtr & arena) { arenas.push_back(arena); }
+
 private:
     std::shared_ptr<DataTypeAggregateFunction> data_type;
     std::shared_ptr<arrow::UInt64Builder> builder;
+    ConstArenas arenas;
 };
+
+#endif
 
 }

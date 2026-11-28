@@ -17,7 +17,11 @@ public:
     class Handler
     {
     public:
-        Handler(ParallelInputsSink & sink_, ProgressCallback progress_) : sink(sink_), progress(progress_) { }
+        Handler(ParallelInputsSink & sink_, ProgressCallback progress_)
+            : sink(sink_)
+            , progress(progress_)
+        {
+        }
 
         void onBlock(Block && block, unsigned thread_num)
         {
@@ -87,7 +91,8 @@ public:
         uint32_t max_io_threads = 0,
         uint32_t flags = 0,
         ProgressCallback progress = {})
-        : handler(*this, progress), processor(inputs, max_compute_threads, max_io_threads, handler, flags)
+        : handler(*this, progress)
+        , processor(inputs, max_compute_threads, max_io_threads, handler, flags)
     {
         outputs.emplace_back(ParallelOutput(mt_output, flags));
     }
@@ -119,7 +124,8 @@ private:
 
     ParallelInputsSink(
         const InputStreams & inputs, OutputStreams & outputs_, unsigned max_threads, uint32_t flags, ProgressCallback progress = {})
-        : handler(*this, progress), processor(inputs, max_threads, max_threads, handler, flags)
+        : handler(*this, progress)
+        , processor(inputs, max_threads, max_threads, handler, flags)
     {
         outputs.reserve(outputs_.size());
         for (auto & stream : outputs_)

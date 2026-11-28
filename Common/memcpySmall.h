@@ -7,7 +7,7 @@
 #include <string.h>
 
 #ifdef __SSE2__
-#    include <emmintrin.h>
+#include <emmintrin.h>
 
 namespace AH
 {
@@ -44,6 +44,9 @@ inline void memcpySmallAllowReadWriteOverflow15Impl(char * __restrict dst, const
         dst += 16;
         src += 16;
         n -= 16;
+
+        /// Avoid clang loop-idiom optimization, which transforms _mm_storeu_si128 to built-in memcpy.
+        __asm__ __volatile__("" : : : "memory");
     }
 }
 }
@@ -67,10 +70,7 @@ inline void memcpySmallAllowReadWriteOverflow15(void * __restrict dst, const voi
 namespace AH
 {
 
-inline void memcpySmallAllowReadWriteOverflow15(void * __restrict dst, const void * __restrict src, size_t n)
-{
-    memcpy(dst, src, n);
-}
+inline void memcpySmallAllowReadWriteOverflow15(void * __restrict dst, const void * __restrict src, size_t n) { memcpy(dst, src, n); }
 
 }
 

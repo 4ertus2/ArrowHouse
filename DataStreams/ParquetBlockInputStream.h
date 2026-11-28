@@ -1,31 +1,28 @@
 #pragma once
+
 #include <DataStreams/IBlockInputStream.h>
-#include "arrow_clickhouse_types.h"
-#include "parquet/arrow/reader.h"
+#include <DataStreams/ParquetShimReader.h>
+
+#include <string>
+#include <vector>
 
 namespace AH
 {
 
+/// Reads Parquet row groups into ArrowHouse shim RecordBatches.
 class ParquetBlockInputStream : public IBlockInputStream
 {
 public:
-    ParquetBlockInputStream(
-        std::shared_ptr<arrow::io::RandomAccessFile> file_,
-        const std::vector<int> & rg_indices = {},
-        const std::vector<int> & column_indices = {},
-        const parquet::ReaderProperties & parquet_reader_properties = parquet::default_reader_properties(),
-        const parquet::ArrowReaderProperties & arrow_reader_ptoretries = parquet::default_arrow_reader_properties());
+    explicit ParquetBlockInputStream(
+        std::string path, const std::vector<int> & row_group_indices = {}, const std::vector<int> & column_indices = {});
 
-    Header getHeader() const override { return header; }
+    Header getHeader() const override { return reader_.schema(); }
 
 protected:
     Block readImpl() override;
 
 private:
-    std::shared_ptr<arrow::io::RandomAccessFile> file;
-    std::unique_ptr<parquet::arrow::FileReader> arrow_reader;
-    std::shared_ptr<arrow::Schema> header;
-    std::unique_ptr<arrow::RecordBatchReader> batch_reader;
+    ParquetShimReader reader_;
 };
 
-}
+} // namespace AH

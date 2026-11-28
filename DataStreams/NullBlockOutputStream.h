@@ -13,7 +13,10 @@ namespace AH
 class NullBlockOutputStream : public IBlockOutputStream
 {
 public:
-    NullBlockOutputStream(const Header & header_) : header(header_) { }
+    NullBlockOutputStream(const Header & header_)
+        : header(header_)
+    {
+    }
     Header getHeader() const override { return header; }
     void write(const Block &) override { }
 

@@ -13,10 +13,19 @@ class BlocksListBlockInputStream : public IBlockInputStream
 {
 public:
     /// Acquires the ownership of the block list.
-    BlocksListBlockInputStream(BlocksList && list_) : list(std::move(list_)), it(list.begin()), end(list.end()) { }
+    BlocksListBlockInputStream(BlocksList && list_)
+        : list(std::move(list_))
+        , it(list.begin())
+        , end(list.end())
+    {
+    }
 
     /// Uses a list of blocks lying somewhere else.
-    BlocksListBlockInputStream(BlocksList::iterator & begin_, BlocksList::iterator & end_) : it(begin_), end(end_) { }
+    BlocksListBlockInputStream(BlocksList::iterator & begin_, BlocksList::iterator & end_)
+        : it(begin_)
+        , end(end_)
+    {
+    }
 
 protected:
     Header getHeader() const override { return list.empty() ? nullptr : (*list.begin())->schema(); }

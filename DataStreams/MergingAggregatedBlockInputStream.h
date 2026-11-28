@@ -18,7 +18,8 @@ class MergingAggregatedBlockInputStream : public IBlockInputStream
 {
 public:
     MergingAggregatedBlockInputStream(const InputStreamPtr & input, const Aggregator::Params & params, bool final_)
-        : aggregator(params), final(final_)
+        : aggregator(params)
+        , final(final_)
     {
         children.push_back(input);
     }

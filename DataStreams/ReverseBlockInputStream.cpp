@@ -3,10 +3,7 @@
 namespace AH
 {
 
-ReverseBlockInputStream::ReverseBlockInputStream(const InputStreamPtr & input)
-{
-    children.push_back(input);
-}
+ReverseBlockInputStream::ReverseBlockInputStream(const InputStreamPtr & input) { children.push_back(input); }
 
 Block ReverseBlockInputStream::readImpl()
 {
