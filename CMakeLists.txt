@@ -26,9 +26,7 @@ if (NOT GTest_FOUND)
   set(GTEST_INCLUDE_DIRS ${ArrowHouse_SOURCE_DIR}/contrib/googletest/googletest/include)
 endif()
 
-set(CMAKE_BUILD_RPATH "${CMAKE_BUILD_RPATH};${ArrowHouse_SOURCE_DIR}/contrib/arrow-runtime/lib")
-
-# The project shim and the vendored low-level Arrow runtime both define
+# The project shim and the source-built low-level Arrow runtime both define
 # arrow::* symbols with incompatible layouts. Keep those definitions local to
 # each binary so the two ABIs cannot interpose on each other.
 set(CMAKE_CXX_VISIBILITY_PRESET hidden)
@@ -47,6 +45,7 @@ include_directories(SYSTEM
 )
 
 add_subdirectory(contrib)
+add_subdirectory(ArrowBridge)
 add_subdirectory(Common)
 add_subdirectory(Columns)
 add_subdirectory(DataStreams)
@@ -63,7 +62,7 @@ add_library(
 )
 
 # The shim's scalar functions forward through the isolated bridge DSO.
-target_include_directories(Agg PRIVATE "${ArrowHouse_SOURCE_DIR}/contrib/arrow-runtime/include")
+target_include_directories(Agg PRIVATE "${ArrowHouse_SOURCE_DIR}/ArrowBridge/include")
 target_link_libraries(Agg PRIVATE compute_raw)
 
 add_library(arrowhouse INTERFACE)
