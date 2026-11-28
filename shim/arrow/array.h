@@ -2,12 +2,14 @@
 #pragma once
 
 #include <arrow/type.h>
+#include <arrow/type_dispatch.h>
 
 #include <cstdint>
 #include <cstring>
 #include <memory>
 #include <string>
 #include <string_view>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -466,6 +468,33 @@ using UInt64Array = NumericArray<UInt64Type>;
 using FloatArray = NumericArray<FloatType>;
 using DoubleArray = NumericArray<DoubleType>;
 
+template <typename ArrowType>
+struct ArrayTypeFor;
+
+#define AH_ARRAY_TYPE_FOR(ARROW_TYPE, ARRAY_TYPE) \
+    template <> struct ArrayTypeFor<ARROW_TYPE> { using Type = ARRAY_TYPE; };
+
+AH_ARRAY_TYPE_FOR(BooleanType, BooleanArray)
+AH_ARRAY_TYPE_FOR(Int8Type, Int8Array)
+AH_ARRAY_TYPE_FOR(Int16Type, Int16Array)
+AH_ARRAY_TYPE_FOR(Int32Type, Int32Array)
+AH_ARRAY_TYPE_FOR(Int64Type, Int64Array)
+AH_ARRAY_TYPE_FOR(UInt8Type, UInt8Array)
+AH_ARRAY_TYPE_FOR(UInt16Type, UInt16Array)
+AH_ARRAY_TYPE_FOR(UInt32Type, UInt32Array)
+AH_ARRAY_TYPE_FOR(UInt64Type, UInt64Array)
+AH_ARRAY_TYPE_FOR(FloatType, FloatArray)
+AH_ARRAY_TYPE_FOR(DoubleType, DoubleArray)
+AH_ARRAY_TYPE_FOR(TimestampType, TimestampArray)
+AH_ARRAY_TYPE_FOR(DurationType, DurationArray)
+AH_ARRAY_TYPE_FOR(StringType, StringArray)
+AH_ARRAY_TYPE_FOR(BinaryType, BinaryArray)
+AH_ARRAY_TYPE_FOR(FixedSizeBinaryType, FixedSizeBinaryArray)
+AH_ARRAY_TYPE_FOR(DecimalType, DecimalArray)
+AH_ARRAY_TYPE_FOR(ExtensionType, ExtensionArray)
+
+#undef AH_ARRAY_TYPE_FOR
+
 //////////////////////////////////////////////////////////////////////////////////
 /// MakeTypedArray / Datum / extension dispatch (after all concrete types)
 //////////////////////////////////////////////////////////////////////////////////
@@ -475,28 +504,17 @@ inline ArrayPtr MakeTypedArray(const DataTypePtr & type, OwnedArrayPtr owner)
     if (!type || !owner)
         return nullptr;
 
-    switch (type->id())
-    {
-        case Type::BOOL: return std::make_shared<BooleanArray>(type, std::move(owner));
-        case Type::INT8: return std::make_shared<Int8Array>(type, std::move(owner));
-        case Type::INT16: return std::make_shared<Int16Array>(type, std::move(owner));
-        case Type::INT32: return std::make_shared<Int32Array>(type, std::move(owner));
-        case Type::INT64: return std::make_shared<Int64Array>(type, std::move(owner));
-        case Type::UINT8: return std::make_shared<UInt8Array>(type, std::move(owner));
-        case Type::UINT16: return std::make_shared<UInt16Array>(type, std::move(owner));
-        case Type::UINT32: return std::make_shared<UInt32Array>(type, std::move(owner));
-        case Type::UINT64: return std::make_shared<UInt64Array>(type, std::move(owner));
-        case Type::FLOAT: return std::make_shared<FloatArray>(type, std::move(owner));
-        case Type::DOUBLE: return std::make_shared<DoubleArray>(type, std::move(owner));
-        case Type::TIMESTAMP: return std::make_shared<TimestampArray>(type, std::move(owner));
-        case Type::DURATION: return std::make_shared<DurationArray>(type, std::move(owner));
-        case Type::STRING: return std::make_shared<StringArray>(type, std::move(owner));
-        case Type::BINARY: return std::make_shared<BinaryArray>(type, std::move(owner));
-        case Type::FIXED_SIZE_BINARY: return std::make_shared<FixedSizeBinaryArray>(type, std::move(owner));
-        case Type::DECIMAL: return std::make_shared<DecimalArray>(type, std::move(owner));
-        case Type::EXTENSION: return std::make_shared<ExtensionArray>(std::make_shared<ArrayData>(type, std::move(owner)));
-        default: return nullptr;
-    }
+    return dispatchTypeOr(
+        type->id(),
+        ArrayTypeIds{},
+        []() -> ArrayPtr { return nullptr; },
+        [&](auto traits) -> ArrayPtr {
+            using ArrowType = typename decltype(traits)::Type;
+            if constexpr (std::is_same_v<ArrowType, ExtensionType>)
+                return std::make_shared<ExtensionArray>(std::make_shared<ArrayData>(type, std::move(owner)));
+            else
+                return std::make_shared<typename ArrayTypeFor<ArrowType>::Type>(type, std::move(owner));
+        });
 }
 
 inline std::shared_ptr<Array> Datum::make_array() const

@@ -276,6 +276,34 @@ public:
     }
 };
 
+template <typename T>
+struct SumResultType;
+
+template <> struct SumResultType<arrow::Int8Type> { using Type = arrow::Int64Type; };
+template <> struct SumResultType<arrow::Int16Type> { using Type = arrow::Int64Type; };
+template <> struct SumResultType<arrow::Int32Type> { using Type = arrow::Int64Type; };
+template <> struct SumResultType<arrow::Int64Type> { using Type = arrow::Int64Type; };
+template <> struct SumResultType<arrow::UInt8Type> { using Type = arrow::UInt64Type; };
+template <> struct SumResultType<arrow::UInt16Type> { using Type = arrow::UInt64Type; };
+template <> struct SumResultType<arrow::UInt32Type> { using Type = arrow::UInt64Type; };
+template <> struct SumResultType<arrow::UInt64Type> { using Type = arrow::UInt64Type; };
+template <> struct SumResultType<arrow::FloatType> { using Type = arrow::DoubleType; };
+template <> struct SumResultType<arrow::DoubleType> { using Type = arrow::DoubleType; };
+template <> struct SumResultType<arrow::DurationType> { using Type = arrow::DurationType; };
+
+using SumTypeIds = arrow::TypeIdList<
+    arrow::Type::INT8,
+    arrow::Type::INT16,
+    arrow::Type::INT32,
+    arrow::Type::INT64,
+    arrow::Type::UINT8,
+    arrow::Type::UINT16,
+    arrow::Type::UINT32,
+    arrow::Type::UINT64,
+    arrow::Type::FLOAT,
+    arrow::Type::DOUBLE,
+    arrow::Type::DURATION>;
+
 class WrappedSum final : public ArrowAggregateFunctionWrapper
 {
 public:
@@ -296,37 +324,14 @@ public:
         if (argument_types.size() != 1)
             return {};
 
-        const DataTypePtr & type = argument_types[0];
-
-        switch (type->id())
-        {
-            case arrow::Type::INT8:
-                return std::make_shared<AggFunc<arrow::Int8Type, arrow::Int64Type>>(argument_types);
-            case arrow::Type::INT16:
-                return std::make_shared<AggFunc<arrow::Int16Type, arrow::Int64Type>>(argument_types);
-            case arrow::Type::INT32:
-                return std::make_shared<AggFunc<arrow::Int32Type, arrow::Int64Type>>(argument_types);
-            case arrow::Type::INT64:
-                return std::make_shared<AggFunc<arrow::Int64Type, arrow::Int64Type>>(argument_types);
-            case arrow::Type::UINT8:
-                return std::make_shared<AggFunc<arrow::UInt8Type, arrow::UInt64Type>>(argument_types);
-            case arrow::Type::UINT16:
-                return std::make_shared<AggFunc<arrow::UInt16Type, arrow::UInt64Type>>(argument_types);
-            case arrow::Type::UINT32:
-                return std::make_shared<AggFunc<arrow::UInt32Type, arrow::UInt64Type>>(argument_types);
-            case arrow::Type::UINT64:
-                return std::make_shared<AggFunc<arrow::UInt64Type, arrow::UInt64Type>>(argument_types);
-            case arrow::Type::FLOAT:
-                return std::make_shared<AggFunc<arrow::FloatType, arrow::DoubleType>>(argument_types);
-            case arrow::Type::DOUBLE:
-                return std::make_shared<AggFunc<arrow::DoubleType, arrow::DoubleType>>(argument_types);
-            case arrow::Type::DURATION:
-                return std::make_shared<AggFunc<arrow::DurationType, arrow::DurationType>>(argument_types);
-            default:
-                break;
-        }
-
-        return {};
+        return arrow::dispatchTypeOr(
+            argument_types[0]->id(),
+            SumTypeIds{},
+            []() -> std::shared_ptr<IAggregateFunction> { return {}; },
+            [&](auto traits) -> std::shared_ptr<IAggregateFunction> {
+                using InputType = typename decltype(traits)::Type;
+                return std::make_shared<AggFunc<InputType, typename SumResultType<InputType>::Type>>(argument_types);
+            });
     }
 };
 

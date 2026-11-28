@@ -2,6 +2,7 @@
 #pragma once
 
 #include <arrow/array.h>
+#include <arrow/type_dispatch.h>
 
 #include <cstdint>
 #include <cstring>
@@ -444,113 +445,131 @@ inline Result<ArrayPtr> MakeArrayOfNull(const DataTypePtr & type, int64_t num_ro
     if (!type)
         return Result<ArrayPtr>();
 
-    ArrayPtr res;
-    switch (type->id())
-    {
-        case Type::STRING:
-        {
-            StringBuilder builder;
-            builder.AppendNulls(num_rows);
-            res = *builder.Finish();
-            break;
-        }
-        case Type::BINARY:
-        {
-            BinaryBuilder builder;
-            builder.AppendNulls(num_rows);
-            res = *builder.Finish();
-            break;
-        }
-        case Type::FIXED_SIZE_BINARY:
-        {
-            FixedSizeBinaryTypedBuilder builder(type);
-            builder.AppendNulls(num_rows);
-            res = *builder.Finish();
-            break;
-        }
-        case Type::DECIMAL:
-        {
-            DecimalTypedBuilder builder(type);
-            builder.AppendNulls(num_rows);
-            res = *builder.Finish();
-            break;
-        }
-        case Type::TIMESTAMP:
-        {
-            TimestampBuilder builder(type, arrow::default_memory_pool());
-            builder.AppendNulls(num_rows);
-            res = *builder.Finish();
-            break;
-        }
-        case Type::DURATION:
-        {
-            DurationBuilder builder(type, arrow::default_memory_pool());
-            builder.AppendNulls(num_rows);
-            res = *builder.Finish();
-            break;
-        }
-        case Type::EXTENSION:
-        {
-            /// Extension arrays store uint64 aggregate states as storage; an
-            /// all-null/not-initialized storage is a valid empty representation.
-            UInt64Builder storage_builder;
-            storage_builder.AppendNulls(num_rows);
-            auto storage = *storage_builder.Finish();
-            if (storage)
-                res = std::make_shared<ExtensionArray>(type, storage);
-            break;
-        }
-        default:
-        {
-            /// All fixed-width numeric types.
-            class GenericNumericNullBuilder : public ArrayBuilder
+    using NullArrayTypeIds = TypeIdList<
+        Type::BOOL,
+        Type::UINT8,
+        Type::INT8,
+        Type::UINT16,
+        Type::INT16,
+        Type::UINT32,
+        Type::INT32,
+        Type::UINT64,
+        Type::INT64,
+        Type::FLOAT,
+        Type::DOUBLE,
+        Type::STRING,
+        Type::BINARY,
+        Type::FIXED_SIZE_BINARY,
+        Type::DECIMAL,
+        Type::TIMESTAMP,
+        Type::DURATION,
+        Type::EXTENSION>;
+
+    ArrayPtr res = dispatchTypeOr(
+        type->id(),
+        NullArrayTypeIds{},
+        []() -> ArrayPtr { return nullptr; },
+        [&](auto traits) -> ArrayPtr {
+            constexpr Type id = decltype(traits)::id;
+
+            if constexpr (id == Type::STRING || id == Type::BINARY)
             {
-            public:
-                GenericNumericNullBuilder(enum ArrowType storage, const DataTypePtr & type)
-                    : ArrayBuilder(type)
+                if constexpr (id == Type::STRING)
                 {
-                    initAppender(storage);
+                    StringBuilder builder;
+                    builder.AppendNulls(num_rows);
+                    return *builder.Finish();
                 }
-                Status AppendEmptyValue() override { return propagate(ArrowArrayAppendNull(&array_, 1), "AppendEmptyValue"); }
-
-                std::shared_ptr<Array> makeArray(OwnedArrayPtr owner) override
+                else
                 {
-                    switch (type_->id())
+                    BinaryBuilder builder;
+                    builder.AppendNulls(num_rows);
+                    return *builder.Finish();
+                }
+            }
+            else if constexpr (id == Type::FIXED_SIZE_BINARY)
+            {
+                FixedSizeBinaryTypedBuilder builder(type);
+                builder.AppendNulls(num_rows);
+                return *builder.Finish();
+            }
+            else if constexpr (id == Type::DECIMAL)
+            {
+                DecimalTypedBuilder builder(type);
+                builder.AppendNulls(num_rows);
+                return *builder.Finish();
+            }
+            else if constexpr (id == Type::TIMESTAMP || id == Type::DURATION)
+            {
+                if constexpr (id == Type::TIMESTAMP)
+                {
+                    TimestampBuilder builder(type, arrow::default_memory_pool());
+                    builder.AppendNulls(num_rows);
+                    return *builder.Finish();
+                }
+                else
+                {
+                    DurationBuilder builder(type, arrow::default_memory_pool());
+                    builder.AppendNulls(num_rows);
+                    return *builder.Finish();
+                }
+            }
+            else if constexpr (id == Type::EXTENSION)
+            {
+                /// Extension arrays store uint64 aggregate states as storage; an
+                /// all-null/not-initialized storage is a valid empty representation.
+                UInt64Builder storage_builder;
+                storage_builder.AppendNulls(num_rows);
+                auto storage = *storage_builder.Finish();
+                return storage ? std::make_shared<ExtensionArray>(type, storage) : nullptr;
+            }
+            else
+            {
+                /// All fixed-width numeric types.
+                class GenericNumericNullBuilder : public ArrayBuilder
+                {
+                public:
+                    GenericNumericNullBuilder(enum ArrowType storage, const DataTypePtr & type)
+                        : ArrayBuilder(type)
                     {
-                        case Type::BOOL:
-                            return std::make_shared<NumericArray<BooleanType>>(type_, std::move(owner));
-                        case Type::INT8:
-                            return std::make_shared<NumericArray<Int8Type>>(type_, std::move(owner));
-                        case Type::INT16:
-                            return std::make_shared<NumericArray<Int16Type>>(type_, std::move(owner));
-                        case Type::INT32:
-                            return std::make_shared<NumericArray<Int32Type>>(type_, std::move(owner));
-                        case Type::INT64:
-                            return std::make_shared<NumericArray<Int64Type>>(type_, std::move(owner));
-                        case Type::UINT8:
-                            return std::make_shared<NumericArray<UInt8Type>>(type_, std::move(owner));
-                        case Type::UINT16:
-                            return std::make_shared<NumericArray<UInt16Type>>(type_, std::move(owner));
-                        case Type::UINT32:
-                            return std::make_shared<NumericArray<UInt32Type>>(type_, std::move(owner));
-                        case Type::UINT64:
-                            return std::make_shared<NumericArray<UInt64Type>>(type_, std::move(owner));
-                        case Type::FLOAT:
-                            return std::make_shared<NumericArray<FloatType>>(type_, std::move(owner));
-                        case Type::DOUBLE:
-                            return std::make_shared<NumericArray<DoubleType>>(type_, std::move(owner));
-                        default:
-                            return nullptr;
+                        initAppender(storage);
                     }
-                }
-            };
+                    Status AppendEmptyValue() override
+                    {
+                        return propagate(ArrowArrayAppendNull(&array_, 1), "AppendEmptyValue");
+                    }
 
-            GenericNumericNullBuilder builder(narrowStorageType(type->id()), type);
-            builder.AppendNulls(num_rows);
-            res = *builder.Finish();
-            break;
-        }
-    }
+                    std::shared_ptr<Array> makeArray(OwnedArrayPtr owner) override
+                    {
+                        using NumericArrayTypeIds = TypeIdList<
+                            Type::BOOL,
+                            Type::UINT8,
+                            Type::INT8,
+                            Type::UINT16,
+                            Type::INT16,
+                            Type::UINT32,
+                            Type::INT32,
+                            Type::UINT64,
+                            Type::INT64,
+                            Type::FLOAT,
+                            Type::DOUBLE>;
+
+                        return dispatchTypeOr(
+                            type_->id(),
+                            NumericArrayTypeIds{},
+                            []() -> ArrayPtr { return nullptr; },
+                            [&](auto traits) -> ArrayPtr {
+                                using ArrowType = typename decltype(traits)::Type;
+                                return std::make_shared<NumericArray<ArrowType>>(type_, std::move(owner));
+                            });
+                    }
+                };
+
+                GenericNumericNullBuilder builder(narrowStorageType(id), type);
+                builder.AppendNulls(num_rows);
+                return *builder.Finish();
+            }
+        });
 
     return res;
 }

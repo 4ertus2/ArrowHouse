@@ -2,6 +2,7 @@
 #pragma once
 
 #include <arrow/builder.h>
+#include <arrow/type_dispatch.h>
 
 #include <memory>
 #include <string>
@@ -93,47 +94,36 @@ inline Result<Datum> Array::GetScalar(int64_t i) const
     if (!IsValid(i))
         return Datum(std::shared_ptr<Scalar>(std::make_shared<NullScalar>(type_)));
 
-    auto numeric_case = [&]<typename TypeClass>(TypeClass *) -> Result<Datum>
-    {
-        NumericArray<TypeClass> tmp(type_, owner_);
-        return Datum(std::shared_ptr<Scalar>(std::make_shared<NumericScalar<TypeClass>>(tmp.Value(i))));
-    };
-
-    switch (type_->id())
-    {
-        case Type::BOOL: return numeric_case(static_cast<BooleanType *>(nullptr));
-        case Type::INT8: return numeric_case(static_cast<Int8Type *>(nullptr));
-        case Type::INT16: return numeric_case(static_cast<Int16Type *>(nullptr));
-        case Type::INT32: return numeric_case(static_cast<Int32Type *>(nullptr));
-        case Type::INT64: return numeric_case(static_cast<Int64Type *>(nullptr));
-        case Type::UINT8: return numeric_case(static_cast<UInt8Type *>(nullptr));
-        case Type::UINT16: return numeric_case(static_cast<UInt16Type *>(nullptr));
-        case Type::UINT32: return numeric_case(static_cast<UInt32Type *>(nullptr));
-        case Type::UINT64: return numeric_case(static_cast<UInt64Type *>(nullptr));
-        case Type::FLOAT: return numeric_case(static_cast<FloatType *>(nullptr));
-        case Type::DOUBLE: return numeric_case(static_cast<DoubleType *>(nullptr));
-        case Type::TIMESTAMP: return numeric_case(static_cast<TimestampType *>(nullptr));
-        case Type::DURATION: return numeric_case(static_cast<DurationType *>(nullptr));
-
-        case Type::STRING:
-        case Type::BINARY:
-        {
-            BinaryArrayLikeBase tmp(type_, owner_);
-            return Datum(std::shared_ptr<Scalar>(std::make_shared<StringLikeScalar>(std::string(tmp.GetView(i)), type_)));
-        }
-        case Type::FIXED_SIZE_BINARY:
-        {
-            FixedSizeBinaryArray tmp(type_, owner_);
-            return Datum(std::shared_ptr<Scalar>(std::make_shared<StringLikeScalar>(std::string(tmp.GetView(i)), type_)));
-        }
-        case Type::DECIMAL:
-        {
-            DecimalArray tmp(type_, owner_);
-            return Datum(std::shared_ptr<Scalar>(std::make_shared<StringLikeScalar>(std::string(tmp.GetView(i)), type_)));
-        }
-        default:
+    return dispatchTypeOr(
+        type_->id(),
+        ScalarTypeIds{},
+        [&]() -> Result<Datum> {
             return Status::NotImplemented("GetScalar for type " + type_->ToString());
-    }
+        },
+        [&](auto traits) -> Result<Datum> {
+            constexpr Type id = decltype(traits)::id;
+            if constexpr (id == Type::STRING || id == Type::BINARY)
+            {
+                BinaryArrayLikeBase tmp(type_, owner_);
+                return Datum(std::shared_ptr<Scalar>(std::make_shared<StringLikeScalar>(std::string(tmp.GetView(i)), type_)));
+            }
+            else if constexpr (id == Type::FIXED_SIZE_BINARY)
+            {
+                FixedSizeBinaryArray tmp(type_, owner_);
+                return Datum(std::shared_ptr<Scalar>(std::make_shared<StringLikeScalar>(std::string(tmp.GetView(i)), type_)));
+            }
+            else if constexpr (id == Type::DECIMAL)
+            {
+                DecimalArray tmp(type_, owner_);
+                return Datum(std::shared_ptr<Scalar>(std::make_shared<StringLikeScalar>(std::string(tmp.GetView(i)), type_)));
+            }
+            else
+            {
+                using TypeClass = typename decltype(traits)::Type;
+                NumericArray<TypeClass> tmp(type_, owner_);
+                return Datum(std::shared_ptr<Scalar>(std::make_shared<NumericScalar<TypeClass>>(tmp.Value(i))));
+            }
+        });
 }
 
 inline Result<ArrayPtr> MakeArrayFromScalar(const Scalar & scalar, int64_t num_rows)
@@ -145,79 +135,67 @@ inline Result<ArrayPtr> MakeArrayFromScalar(const Scalar & scalar, int64_t num_r
     if (!scalar.is_valid())
         return MakeArrayOfNull(type, num_rows);
 
-    auto numeric_case = [&]<typename TypeClass>(TypeClass *) -> Result<ArrayPtr>
-    {
-        auto * typed = dynamic_cast<const NumericScalar<TypeClass> *>(&scalar);
-        if (!typed)
-            return Status::Invalid("MakeArrayFromScalar: scalar type mismatch for " + type->ToString());
-        TypedNumericBuilder<TypeClass> builder;
-        for (int64_t i = 0; i < num_rows; ++i)
-            builder.Append(typed->value).ok();
-        return builder.Finish();
-    };
+    return dispatchTypeOr(
+        type->id(),
+        ScalarTypeIds{},
+        [&]() -> Result<ArrayPtr> {
+            return Status::NotImplemented("MakeArrayFromScalar for type " + type->ToString());
+        },
+        [&](auto traits) -> Result<ArrayPtr> {
+            constexpr Type id = decltype(traits)::id;
 
-    switch (type->id())
-    {
-        case Type::BOOL: return numeric_case(static_cast<BooleanType *>(nullptr));
-        case Type::INT8: return numeric_case(static_cast<Int8Type *>(nullptr));
-        case Type::INT16: return numeric_case(static_cast<Int16Type *>(nullptr));
-        case Type::INT32: return numeric_case(static_cast<Int32Type *>(nullptr));
-        case Type::INT64: return numeric_case(static_cast<Int64Type *>(nullptr));
-        case Type::UINT8: return numeric_case(static_cast<UInt8Type *>(nullptr));
-        case Type::UINT16: return numeric_case(static_cast<UInt16Type *>(nullptr));
-        case Type::UINT32: return numeric_case(static_cast<UInt32Type *>(nullptr));
-        case Type::UINT64: return numeric_case(static_cast<UInt64Type *>(nullptr));
-        case Type::FLOAT: return numeric_case(static_cast<FloatType *>(nullptr));
-        case Type::DOUBLE: return numeric_case(static_cast<DoubleType *>(nullptr));
-        case Type::TIMESTAMP: return numeric_case(static_cast<TimestampType *>(nullptr));
-        case Type::DURATION: return numeric_case(static_cast<DurationType *>(nullptr));
-
-        case Type::STRING:
-        case Type::BINARY:
-        {
-            auto * typed = dynamic_cast<const StringLikeScalar *>(&scalar);
-            if (!typed)
-                return Status::Invalid("MakeArrayFromScalar: scalar type mismatch for " + type->ToString());
-            ArrayPtr res;
-            if (type->id() == Type::STRING)
+            if constexpr (id == Type::STRING || id == Type::BINARY)
             {
-                StringBuilder builder;
-                for (int64_t i = 0; i < num_rows; ++i)
-                    builder.Append(typed->value).ok();
-                res = *builder.Finish();
+                auto * typed = dynamic_cast<const StringLikeScalar *>(&scalar);
+                if (!typed)
+                    return Status::Invalid("MakeArrayFromScalar: scalar type mismatch for " + type->ToString());
+                if constexpr (id == Type::STRING)
+                {
+                    StringBuilder builder;
+                    for (int64_t i = 0; i < num_rows; ++i)
+                        builder.Append(typed->value).ok();
+                    return *builder.Finish();
+                }
+                else
+                {
+                    BinaryBuilder builder;
+                    for (int64_t i = 0; i < num_rows; ++i)
+                        builder.Append(typed->value).ok();
+                    return *builder.Finish();
+                }
+            }
+            else if constexpr (id == Type::FIXED_SIZE_BINARY || id == Type::DECIMAL)
+            {
+                auto * typed = dynamic_cast<const StringLikeScalar *>(&scalar);
+                if (!typed)
+                    return Status::Invalid("MakeArrayFromScalar: scalar type mismatch for " + type->ToString());
+                if constexpr (id == Type::FIXED_SIZE_BINARY)
+                {
+                    FixedSizeBinaryTypedBuilder builder(type);
+                    for (int64_t i = 0; i < num_rows; ++i)
+                        builder.Append(std::string_view(typed->value)).ok();
+                    return builder.Finish();
+                }
+                else
+                {
+                    DecimalTypedBuilder builder(type);
+                    for (int64_t i = 0; i < num_rows; ++i)
+                        builder.Append(std::string_view(typed->value)).ok();
+                    return builder.Finish();
+                }
             }
             else
             {
-                BinaryBuilder builder;
+                using TypeClass = typename decltype(traits)::Type;
+                auto * typed = dynamic_cast<const NumericScalar<TypeClass> *>(&scalar);
+                if (!typed)
+                    return Status::Invalid("MakeArrayFromScalar: scalar type mismatch for " + type->ToString());
+                TypedNumericBuilder<TypeClass> builder;
                 for (int64_t i = 0; i < num_rows; ++i)
                     builder.Append(typed->value).ok();
-                res = *builder.Finish();
+                return builder.Finish();
             }
-            return res;
-        }
-        case Type::FIXED_SIZE_BINARY:
-        {
-            auto * typed = dynamic_cast<const StringLikeScalar *>(&scalar);
-            if (!typed)
-                return Status::Invalid("MakeArrayFromScalar: scalar type mismatch for " + type->ToString());
-            FixedSizeBinaryTypedBuilder builder(type);
-            for (int64_t i = 0; i < num_rows; ++i)
-                builder.Append(std::string_view(typed->value)).ok();
-            return builder.Finish();
-        }
-        case Type::DECIMAL:
-        {
-            auto * typed = dynamic_cast<const StringLikeScalar *>(&scalar);
-            if (!typed)
-                return Status::Invalid("MakeArrayFromScalar: scalar type mismatch for " + type->ToString());
-            DecimalTypedBuilder builder(type);
-            for (int64_t i = 0; i < num_rows; ++i)
-                builder.Append(std::string_view(typed->value)).ok();
-            return builder.Finish();
-        }
-        default:
-            return Status::NotImplemented("MakeArrayFromScalar for type " + type->ToString());
-    }
+        });
 }
 
 } // namespace arrow

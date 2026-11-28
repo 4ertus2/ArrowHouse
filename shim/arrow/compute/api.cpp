@@ -22,25 +22,46 @@ using AH::ComputeRaw::RawScalar;
 
 DataTypePtr shimType(int type_id)
 {
-    switch (type_id)
-    {
-        case Type::BOOL: return boolean();
-        case Type::UINT8: return uint8();
-        case Type::INT8: return int8();
-        case Type::UINT16: return uint16();
-        case Type::INT16: return int16();
-        case Type::UINT32: return uint32();
-        case Type::INT32: return int32();
-        case Type::UINT64: return uint64();
-        case Type::INT64: return int64();
-        case Type::FLOAT: return float32();
-        case Type::DOUBLE: return float64();
-        case Type::STRING: return utf8();
-        case Type::BINARY: return binary();
-        case Type::TIMESTAMP: return timestamp();
-        case Type::DURATION: return duration();
-        default: return nullptr;
-    }
+    using ComputeTypeIds = arrow::TypeIdList<
+        Type::BOOL,
+        Type::UINT8,
+        Type::INT8,
+        Type::UINT16,
+        Type::INT16,
+        Type::UINT32,
+        Type::INT32,
+        Type::UINT64,
+        Type::INT64,
+        Type::FLOAT,
+        Type::DOUBLE,
+        Type::STRING,
+        Type::BINARY,
+        Type::TIMESTAMP,
+        Type::DURATION>;
+
+    return arrow::dispatchTypeOr(
+        static_cast<Type>(type_id),
+        ComputeTypeIds{},
+        []() -> DataTypePtr { return nullptr; },
+        [](auto traits) -> DataTypePtr {
+            constexpr Type id = decltype(traits)::id;
+            if constexpr (id == Type::BOOL) return boolean();
+            else if constexpr (id == Type::UINT8) return uint8();
+            else if constexpr (id == Type::INT8) return int8();
+            else if constexpr (id == Type::UINT16) return uint16();
+            else if constexpr (id == Type::INT16) return int16();
+            else if constexpr (id == Type::UINT32) return uint32();
+            else if constexpr (id == Type::INT32) return int32();
+            else if constexpr (id == Type::UINT64) return uint64();
+            else if constexpr (id == Type::INT64) return int64();
+            else if constexpr (id == Type::FLOAT) return float32();
+            else if constexpr (id == Type::DOUBLE) return float64();
+            else if constexpr (id == Type::STRING) return utf8();
+            else if constexpr (id == Type::BINARY) return binary();
+            else if constexpr (id == Type::TIMESTAMP) return timestamp();
+            else if constexpr (id == Type::DURATION) return duration();
+            else return nullptr;
+        });
 }
 
 template <typename ScalarType, typename ValueType>
@@ -61,23 +82,39 @@ std::shared_ptr<Scalar> shimScalar(const RawScalar & raw)
     if (!raw.is_valid)
         return std::make_shared<NullScalar>(std::move(type));
 
-    switch (raw.type_id)
-    {
-        case Type::BOOL: return makeScalar<BooleanScalar, uint8_t>(raw.bytes);
-        case Type::UINT8: return makeScalar<UInt8Scalar, uint8_t>(raw.bytes);
-        case Type::INT8: return makeScalar<Int8Scalar, int8_t>(raw.bytes);
-        case Type::UINT16: return makeScalar<UInt16Scalar, uint16_t>(raw.bytes);
-        case Type::INT16: return makeScalar<Int16Scalar, int16_t>(raw.bytes);
-        case Type::UINT32: return makeScalar<UInt32Scalar, uint32_t>(raw.bytes);
-        case Type::INT32: return makeScalar<Int32Scalar, int32_t>(raw.bytes);
-        case Type::UINT64: return makeScalar<UInt64Scalar, uint64_t>(raw.bytes);
-        case Type::INT64: return makeScalar<Int64Scalar, int64_t>(raw.bytes);
-        case Type::FLOAT: return makeScalar<FloatScalar, float>(raw.bytes);
-        case Type::DOUBLE: return makeScalar<DoubleScalar, double>(raw.bytes);
-        case Type::STRING: return std::make_shared<StringScalar>(raw.bytes);
-        case Type::BINARY: return std::make_shared<StringLikeScalar>(raw.bytes, std::move(type));
-        default: return nullptr;
-    }
+    using RawScalarTypeIds = arrow::TypeIdList<
+        Type::BOOL,
+        Type::UINT8,
+        Type::INT8,
+        Type::UINT16,
+        Type::INT16,
+        Type::UINT32,
+        Type::INT32,
+        Type::UINT64,
+        Type::INT64,
+        Type::FLOAT,
+        Type::DOUBLE,
+        Type::STRING,
+        Type::BINARY>;
+
+    return arrow::dispatchTypeOr(
+        static_cast<Type>(raw.type_id),
+        RawScalarTypeIds{},
+        []() -> std::shared_ptr<Scalar> { return nullptr; },
+        [&](auto traits) -> std::shared_ptr<Scalar> {
+            constexpr Type id = decltype(traits)::id;
+            if constexpr (id == Type::STRING)
+                return std::make_shared<StringScalar>(raw.bytes);
+            else if constexpr (id == Type::BINARY)
+                return std::make_shared<StringLikeScalar>(raw.bytes, std::move(type));
+            else
+            {
+                using ArrowType = typename decltype(traits)::Type;
+                using ScalarType = NumericScalar<ArrowType>;
+                using ValueType = typename arrow::TypeTraits<ArrowType>::CType;
+                return makeScalar<ScalarType, ValueType>(raw.bytes);
+            }
+        });
 }
 
 template <typename ScalarType>

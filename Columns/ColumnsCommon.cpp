@@ -14,6 +14,34 @@
 namespace AH
 {
 
+namespace
+{
+
+using ColumnValueTypeIds = arrow::TypeIdList<
+    arrow::Type::UINT8,
+    arrow::Type::INT8,
+    arrow::Type::UINT16,
+    arrow::Type::INT16,
+    arrow::Type::UINT32,
+    arrow::Type::INT32,
+    arrow::Type::UINT64,
+    arrow::Type::INT64,
+    arrow::Type::FLOAT,
+    arrow::Type::DOUBLE,
+    arrow::Type::FIXED_SIZE_BINARY,
+    arrow::Type::STRING,
+    arrow::Type::BINARY,
+    arrow::Type::TIMESTAMP,
+    arrow::Type::DURATION,
+    arrow::Type::DECIMAL>;
+
+[[noreturn]] void throwUnexpectedType(const char * function, const DataTypePtr & type)
+{
+    throw Exception(std::string(function) + " unexpected type " + type->ToString());
+}
+
+} // namespace
+
 #if defined(__SSE2__)
 /// Transform 64-byte mask to 64-bit mask.
 static UInt64 toBits64(const Int8 * bytes64)
@@ -256,320 +284,174 @@ namespace
 
 bool insertData(MutableColumn & column, const StringRef & value)
 {
-    switch (column.type()->id())
-    {
-        case arrow::Type::UINT8:
-            return insertNumber(column, unalignedLoad<UInt8>(value.data));
-        case arrow::Type::UINT16:
-            return insertNumber(column, unalignedLoad<UInt16>(value.data));
-        case arrow::Type::UINT32:
-            return insertNumber(column, unalignedLoad<UInt32>(value.data));
-        case arrow::Type::UINT64:
-            return insertNumber(column, unalignedLoad<UInt64>(value.data));
+    const char * function = __FUNCTION__;
+    return arrow::dispatchTypeOr(
+        column.type()->id(),
+        ColumnValueTypeIds{},
+        [&]() -> bool { throwUnexpectedType(function, column.type()); },
+        [&](auto traits) -> bool {
+            constexpr arrow::Type id = decltype(traits)::id;
 
-        case arrow::Type::INT8:
-            return insertNumber(column, unalignedLoad<Int8>(value.data));
-        case arrow::Type::INT16:
-            return insertNumber(column, unalignedLoad<Int16>(value.data));
-        case arrow::Type::INT32:
-            return insertNumber(column, unalignedLoad<Int32>(value.data));
-        case arrow::Type::INT64:
-            return insertNumber(column, unalignedLoad<Int64>(value.data));
-
-        case arrow::Type::FLOAT:
-            return insertNumber(column, unalignedLoad<float>(value.data));
-        case arrow::Type::DOUBLE:
-            return insertNumber(column, unalignedLoad<double>(value.data));
-
-        case arrow::Type::FIXED_SIZE_BINARY:
-            return insertFixedString(column, value);
-
-        case arrow::Type::STRING:
-        case arrow::Type::BINARY:
-            return insertString(column, value);
-
-        case arrow::Type::TIMESTAMP:
-            return insertTimestamp(column, unalignedLoad<Int64>(value.data));
-        case arrow::Type::DURATION:
-            return insertDuration(column, unalignedLoad<Int64>(value.data));
-        case arrow::Type::DECIMAL:
-            return insertDecimal(column, value);
-
-        case arrow::Type::EXTENSION: // AggregateColumn
-            break; // TODO
-
-        default:
-            break;
-    }
-
-    throw Exception(std::string(__FUNCTION__) + " unexpected type " + column.type()->ToString());
+            if constexpr (id == arrow::Type::FIXED_SIZE_BINARY)
+                return insertFixedString(column, value);
+            else if constexpr (id == arrow::Type::STRING || id == arrow::Type::BINARY)
+                return insertString(column, value);
+            else if constexpr (id == arrow::Type::TIMESTAMP)
+                return insertTimestamp(column, unalignedLoad<Int64>(value.data));
+            else if constexpr (id == arrow::Type::DURATION)
+                return insertDuration(column, unalignedLoad<Int64>(value.data));
+            else if constexpr (id == arrow::Type::DECIMAL)
+                return insertDecimal(column, value);
+            else
+            {
+                using ArrowType = typename decltype(traits)::Type;
+                using CType = typename arrow::TypeTraits<ArrowType>::CType;
+                return insertNumber(column, unalignedLoad<CType>(value.data));
+            }
+        });
 }
 
 StringRef serializeValueIntoArena(const IColumn& column, size_t row, Arena & pool, char const *& begin)
 {
-    switch (column.type_id())
-    {
-        case arrow::Type::UINT8:
-            return serializeNumberIntoArena(assert_cast<const ColumnUInt8 &>(column).Value(row), pool, begin);
-        case arrow::Type::UINT16:
-            return serializeNumberIntoArena(assert_cast<const ColumnUInt16 &>(column).Value(row), pool, begin);
-        case arrow::Type::UINT32:
-            return serializeNumberIntoArena(assert_cast<const ColumnUInt32 &>(column).Value(row), pool, begin);
-        case arrow::Type::UINT64:
-            return serializeNumberIntoArena(assert_cast<const ColumnUInt64 &>(column).Value(row), pool, begin);
+    const char * function = __FUNCTION__;
+    return arrow::dispatchTypeOr(
+        column.type_id(),
+        ColumnValueTypeIds{},
+        [&]() -> StringRef { throwUnexpectedType(function, column.type()); },
+        [&](auto traits) -> StringRef {
+            constexpr arrow::Type id = decltype(traits)::id;
 
-        case arrow::Type::INT8:
-            return serializeNumberIntoArena(assert_cast<const ColumnInt8 &>(column).Value(row), pool, begin);
-        case arrow::Type::INT16:
-            return serializeNumberIntoArena(assert_cast<const ColumnInt16 &>(column).Value(row), pool, begin);
-        case arrow::Type::INT32:
-            return serializeNumberIntoArena(assert_cast<const ColumnInt32 &>(column).Value(row), pool, begin);
-        case arrow::Type::INT64:
-            return serializeNumberIntoArena(assert_cast<const ColumnInt64 &>(column).Value(row), pool, begin);
-
-        case arrow::Type::FLOAT:
-            return serializeNumberIntoArena(assert_cast<const ColumnFloat32 &>(column).Value(row), pool, begin);
-        case arrow::Type::DOUBLE:
-            return serializeNumberIntoArena(assert_cast<const ColumnFloat64 &>(column).Value(row), pool, begin);
-
-        case arrow::Type::FIXED_SIZE_BINARY:
-        {
-            auto str = assert_cast<const ColumnFixedString &>(column).GetView(row);
-            return serializeFixedStringIntoArena(StringRef(str.data(), str.size()), pool, begin);
-        }
-        case arrow::Type::STRING:
-        case arrow::Type::BINARY:
-        {
-            auto str = assert_cast<const ColumnBinary &>(column).GetView(row);
-            return serializeStringIntoArena(StringRef(str.data(), str.size()), pool, begin);
-        }
-
-        case arrow::Type::TIMESTAMP:
-            return serializeNumberIntoArena(assert_cast<const ColumnTimestamp &>(column).Value(row), pool, begin);
-        case arrow::Type::DURATION:
-            return serializeNumberIntoArena(assert_cast<const ColumnDuration &>(column).Value(row), pool, begin);
-        case arrow::Type::DECIMAL:
-        {
-            auto str = assert_cast<const ColumnDecimal &>(column).GetView(row);
-            return serializeDecimalIntoArena(StringRef(str.data(), str.size()), pool, begin);
-        }
-
-        case arrow::Type::EXTENSION: // AggregateColumn
-            break; // TODO
-
-        default:
-            break;
-    }
-
-    throw Exception(std::string(__FUNCTION__) + " unexpected type " + column.type()->ToString());
+            if constexpr (id == arrow::Type::FIXED_SIZE_BINARY)
+            {
+                auto str = assert_cast<const ColumnFixedString &>(column).GetView(row);
+                return serializeFixedStringIntoArena(StringRef(str.data(), str.size()), pool, begin);
+            }
+            else if constexpr (id == arrow::Type::STRING || id == arrow::Type::BINARY)
+            {
+                auto str = assert_cast<const ColumnBinary &>(column).GetView(row);
+                return serializeStringIntoArena(StringRef(str.data(), str.size()), pool, begin);
+            }
+            else if constexpr (id == arrow::Type::DECIMAL)
+            {
+                auto str = assert_cast<const ColumnDecimal &>(column).GetView(row);
+                return serializeDecimalIntoArena(StringRef(str.data(), str.size()), pool, begin);
+            }
+            else
+            {
+                using ArrowType = typename decltype(traits)::Type;
+                using ColumnType = typename ColumnFor<ArrowType>::Type;
+                return serializeNumberIntoArena(assert_cast<const ColumnType &>(column).Value(row), pool, begin);
+            }
+        });
 }
 
 const char * deserializeAndInsertFromArena(MutableColumn& column, const char * pos)
 {
-    switch (column.type()->id())
-    {
-        case arrow::Type::UINT8:
-            return deserializeNumberFromArena(assert_cast<MutableColumnUInt8 &>(column), pos);
-        case arrow::Type::UINT16:
-            return deserializeNumberFromArena(assert_cast<MutableColumnUInt16 &>(column), pos);
-        case arrow::Type::UINT32:
-            return deserializeNumberFromArena(assert_cast<MutableColumnUInt32 &>(column), pos);
-        case arrow::Type::UINT64:
-            return deserializeNumberFromArena(assert_cast<MutableColumnUInt64 &>(column), pos);
+    const char * function = __FUNCTION__;
+    return arrow::dispatchTypeOr(
+        column.type()->id(),
+        ColumnValueTypeIds{},
+        [&]() -> const char * { throwUnexpectedType(function, column.type()); },
+        [&](auto traits) -> const char * {
+            constexpr arrow::Type id = decltype(traits)::id;
 
-        case arrow::Type::INT8:
-            return deserializeNumberFromArena(assert_cast<MutableColumnInt8 &>(column), pos);
-        case arrow::Type::INT16:
-            return deserializeNumberFromArena(assert_cast<MutableColumnInt16 &>(column), pos);
-        case arrow::Type::INT32:
-            return deserializeNumberFromArena(assert_cast<MutableColumnInt32 &>(column), pos);
-        case arrow::Type::INT64:
-            return deserializeNumberFromArena(assert_cast<MutableColumnInt64 &>(column), pos);
-
-        case arrow::Type::FLOAT:
-            return deserializeNumberFromArena(assert_cast<MutableColumnFloat32 &>(column), pos);
-        case arrow::Type::DOUBLE:
-            return deserializeNumberFromArena(assert_cast<MutableColumnFloat64 &>(column), pos);
-
-        case arrow::Type::FIXED_SIZE_BINARY:
-            return deserializeStringFromArena(assert_cast<MutableColumnFixedString &>(column), pos);
-
-        case arrow::Type::STRING:
-        case arrow::Type::BINARY:
-            return deserializeStringFromArena(assert_cast<MutableColumnBinary &>(column), pos);
-
-        case arrow::Type::TIMESTAMP:
-            return deserializeNumberFromArena(assert_cast<MutableColumnTimestamp &>(column), pos);
-        case arrow::Type::DURATION:
-            return deserializeNumberFromArena(assert_cast<MutableColumnDuration &>(column), pos);
-        case arrow::Type::DECIMAL:
-            return deserializeDecimalFromArena(assert_cast<MutableColumnDecimal &>(column), pos);
-
-        case arrow::Type::EXTENSION: // AggregateColumn
-            break; // TODO
-
-        default:
-            break;
-    }
-
-    throw Exception(std::string(__FUNCTION__) + " unexpected type " + column.type()->ToString());
+            if constexpr (id == arrow::Type::FIXED_SIZE_BINARY)
+                return deserializeStringFromArena(assert_cast<MutableColumnFixedString &>(column), pos);
+            else if constexpr (id == arrow::Type::STRING || id == arrow::Type::BINARY)
+                return deserializeStringFromArena(assert_cast<MutableColumnBinary &>(column), pos);
+            else if constexpr (id == arrow::Type::DECIMAL)
+                return deserializeDecimalFromArena(assert_cast<MutableColumnDecimal &>(column), pos);
+            else
+            {
+                using ArrowType = typename decltype(traits)::Type;
+                using ColumnType = typename MutableColumnFor<ArrowType>::Type;
+                return deserializeNumberFromArena(assert_cast<ColumnType &>(column), pos);
+            }
+        });
 }
 
 void updateHashWithValue(const IColumn& column, size_t row, SipHash & hash)
 {
-    switch (column.type_id())
-    {
-        case arrow::Type::UINT8:
-            return hash.update(assert_cast<const ColumnUInt8 &>(column).Value(row));
-        case arrow::Type::UINT16:
-            return hash.update(assert_cast<const ColumnUInt16 &>(column).Value(row));
-        case arrow::Type::UINT32:
-            return hash.update(assert_cast<const ColumnUInt32 &>(column).Value(row));
-        case arrow::Type::UINT64:
-            return hash.update(assert_cast<const ColumnUInt64 &>(column).Value(row));
+    const char * function = __FUNCTION__;
+    arrow::dispatchTypeOr(
+        column.type_id(),
+        ColumnValueTypeIds{},
+        [&]() { throwUnexpectedType(function, column.type()); },
+        [&](auto traits) {
+            constexpr arrow::Type id = decltype(traits)::id;
 
-        case arrow::Type::INT8:
-            return hash.update(assert_cast<const ColumnInt8 &>(column).Value(row));
-        case arrow::Type::INT16:
-            return hash.update(assert_cast<const ColumnInt16 &>(column).Value(row));
-        case arrow::Type::INT32:
-            return hash.update(assert_cast<const ColumnInt32 &>(column).Value(row));
-        case arrow::Type::INT64:
-            return hash.update(assert_cast<const ColumnInt64 &>(column).Value(row));
-
-        case arrow::Type::FLOAT:
-            return hash.update(assert_cast<const ColumnFloat32 &>(column).Value(row));
-        case arrow::Type::DOUBLE:
-            return hash.update(assert_cast<const ColumnFloat64 &>(column).Value(row));
-
-        case arrow::Type::FIXED_SIZE_BINARY:
-        {
-            auto str = assert_cast<const ColumnFixedString &>(column).GetView(row);
-            return hash.update(str.data(), str.size());
-        }
-        case arrow::Type::STRING:
-        case arrow::Type::BINARY:
-        {
-            auto str = assert_cast<const ColumnBinary &>(column).GetView(row);
-            return hash.update(str.data(), str.size());
-        }
-
-        case arrow::Type::TIMESTAMP:
-            return hash.update(assert_cast<const ColumnTimestamp &>(column).Value(row));
-        case arrow::Type::DURATION:
-            return hash.update(assert_cast<const ColumnDuration &>(column).Value(row));
-        case arrow::Type::DECIMAL:
-            return hash.update(assert_cast<const ColumnDecimal &>(column).Value(row));
-
-        case arrow::Type::EXTENSION: // AggregateColumn
-            break; // TODO
-
-        default:
-            break;
-    }
-
-    throw Exception(std::string(__FUNCTION__) + " unexpected type " + column.type()->ToString());
+            if constexpr (id == arrow::Type::FIXED_SIZE_BINARY)
+            {
+                auto str = assert_cast<const ColumnFixedString &>(column).GetView(row);
+                hash.update(str.data(), str.size());
+            }
+            else if constexpr (id == arrow::Type::STRING || id == arrow::Type::BINARY)
+            {
+                auto str = assert_cast<const ColumnBinary &>(column).GetView(row);
+                hash.update(str.data(), str.size());
+            }
+            else if constexpr (id == arrow::Type::DECIMAL)
+            {
+                hash.update(assert_cast<const ColumnDecimal &>(column).Value(row));
+            }
+            else
+            {
+                using ArrowType = typename decltype(traits)::Type;
+                using ColumnType = typename ColumnFor<ArrowType>::Type;
+                hash.update(assert_cast<const ColumnType &>(column).Value(row));
+            }
+        });
 }
 
 MutableColumnPtr createMutableColumn(const DataTypePtr & type)
 {
-    switch (type->id())
-    {
-        case arrow::Type::UINT8:
-            return std::make_shared<MutableColumnUInt8>();
-        case arrow::Type::UINT16:
-            return std::make_shared<MutableColumnUInt16>();
-        case arrow::Type::UINT32:
-            return std::make_shared<MutableColumnUInt32>();
-        case arrow::Type::UINT64:
-            return std::make_shared<MutableColumnUInt64>();
+    const char * function = __FUNCTION__;
+    return arrow::dispatchTypeOr(
+        type->id(),
+        ColumnValueTypeIds{},
+        [&]() -> MutableColumnPtr { throwUnexpectedType(function, type); },
+        [&](auto traits) -> MutableColumnPtr {
+            constexpr arrow::Type id = decltype(traits)::id;
 
-        case arrow::Type::INT8:
-            return std::make_shared<MutableColumnInt8>();
-        case arrow::Type::INT16:
-            return std::make_shared<MutableColumnInt16>();
-        case arrow::Type::INT32:
-            return std::make_shared<MutableColumnInt32>();
-        case arrow::Type::INT64:
-            return std::make_shared<MutableColumnInt64>();
-
-        case arrow::Type::FLOAT:
-            return std::make_shared<MutableColumnFloat32>();
-        case arrow::Type::DOUBLE:
-            return std::make_shared<MutableColumnFloat64>();
-
-        case arrow::Type::FIXED_SIZE_BINARY:
-            return std::make_shared<MutableColumnFixedString>(type);
-
-        case arrow::Type::BINARY:
-            return std::make_shared<MutableColumnBinary>();
-        case arrow::Type::STRING:
-            return std::make_shared<MutableColumnString>();
-
-        case arrow::Type::TIMESTAMP:
-            return std::make_shared<MutableColumnTimestamp>(type, arrow::default_memory_pool());
-        case arrow::Type::DURATION:
-            return std::make_shared<MutableColumnDuration>(type, arrow::default_memory_pool());
-        case arrow::Type::DECIMAL:
-            return std::make_shared<MutableColumnDecimal>(type, arrow::default_memory_pool());
-
-        case arrow::Type::EXTENSION: // AggregateColumn
-            break; // TODO: do we really need it here?
-
-        default:
-            break;
-    }
-
-    throw Exception(std::string(__FUNCTION__) + " unexpected type " + type->ToString());
+            if constexpr (id == arrow::Type::FIXED_SIZE_BINARY)
+                return std::make_shared<MutableColumnFixedString>(type);
+            else if constexpr (id == arrow::Type::STRING)
+                return std::make_shared<MutableColumnString>();
+            else if constexpr (id == arrow::Type::BINARY)
+                return std::make_shared<MutableColumnBinary>();
+            else if constexpr (id == arrow::Type::TIMESTAMP)
+                return std::make_shared<MutableColumnTimestamp>(type, arrow::default_memory_pool());
+            else if constexpr (id == arrow::Type::DURATION)
+                return std::make_shared<MutableColumnDuration>(type, arrow::default_memory_pool());
+            else if constexpr (id == arrow::Type::DECIMAL)
+                return std::make_shared<MutableColumnDecimal>(type, arrow::default_memory_pool());
+            else
+            {
+                using ArrowType = typename decltype(traits)::Type;
+                using ColumnType = typename MutableColumnFor<ArrowType>::Type;
+                return std::make_shared<ColumnType>();
+            }
+        });
 }
 
 uint32_t fixedContiguousSize(const DataTypePtr & type)
 {
-    switch (type->id())
-    {
-        case arrow::Type::UINT8:
-            return 1;
-        case arrow::Type::UINT16:
-            return 2;
-        case arrow::Type::UINT32:
-            return 4;
-        case arrow::Type::UINT64:
-            return 8;
-        case arrow::Type::INT8:
-            return 1;
-        case arrow::Type::INT16:
-            return 2;
-        case arrow::Type::INT32:
-            return 4;
-        case arrow::Type::INT64:
-            return 8;
-        case arrow::Type::FLOAT:
-            return 4;
-        case arrow::Type::DOUBLE:
-            return 8;
+    return arrow::dispatchTypeOr(
+        type->id(),
+        ColumnValueTypeIds{},
+        []() -> uint32_t { return 0; },
+        [&](auto traits) -> uint32_t {
+            constexpr arrow::Type id = decltype(traits)::id;
 
-        case arrow::Type::FIXED_SIZE_BINARY:
-            return std::static_pointer_cast<DataTypeFixedString>(type)->byte_width();
-
-        case arrow::Type::STRING:
-        case arrow::Type::BINARY:
-            break;
-
-        case arrow::Type::TIMESTAMP:
-            return 8;
-        case arrow::Type::DURATION:
-            return 8;
-        case arrow::Type::DECIMAL:
-            return std::static_pointer_cast<DataTypeDecimal>(type)->byte_width();
-
-        case arrow::Type::EXTENSION: // AggregateColumn
-            break;
-
-        default:
-            break;
-    }
-
-    return 0;
+            if constexpr (id == arrow::Type::FIXED_SIZE_BINARY)
+                return static_cast<uint32_t>(std::static_pointer_cast<DataTypeFixedString>(type)->byte_width());
+            else if constexpr (id == arrow::Type::DECIMAL)
+                return static_cast<uint32_t>(std::static_pointer_cast<DataTypeDecimal>(type)->byte_width());
+            else if constexpr (id == arrow::Type::STRING || id == arrow::Type::BINARY)
+                return 0;
+            else
+                return static_cast<uint32_t>(sizeof(typename arrow::TypeTraits<typename decltype(traits)::Type>::CType));
+        });
 }
 
 }

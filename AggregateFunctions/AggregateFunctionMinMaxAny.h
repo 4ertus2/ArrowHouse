@@ -618,49 +618,45 @@ public:
     }
 };
 
+template <typename ArrowType>
+struct SingleValueDataFor
+{
+    using Type = SingleValueDataFixed<ArrowType>;
+};
+
+template <> struct SingleValueDataFor<arrow::StringType> { using Type = SingleValueDataString<true>; };
+template <> struct SingleValueDataFor<arrow::BinaryType> { using Type = SingleValueDataString<false>; };
+
 template <template <typename> typename AggFunc, template <typename> typename AggData>
 inline std::shared_ptr<IAggregateFunction> createAggregateFunctionSingleValue(const DataTypes & argument_types)
 {
     if (argument_types.size() != 1)
         return {};
 
-    const DataTypePtr & argument_type = argument_types[0];
+    using MinMaxAnyTypeIds = arrow::TypeIdList<
+        arrow::Type::INT8,
+        arrow::Type::INT16,
+        arrow::Type::INT32,
+        arrow::Type::INT64,
+        arrow::Type::UINT8,
+        arrow::Type::UINT16,
+        arrow::Type::UINT32,
+        arrow::Type::UINT64,
+        arrow::Type::FLOAT,
+        arrow::Type::DOUBLE,
+        arrow::Type::TIMESTAMP,
+        arrow::Type::DURATION,
+        arrow::Type::BINARY,
+        arrow::Type::STRING>;
 
-    switch (argument_type->id()) {
-        case arrow::Type::INT8:
-            return std::make_shared<AggFunc<AggData<SingleValueDataFixed<arrow::Int8Type>>>>(argument_type);
-        case arrow::Type::INT16:
-            return std::make_shared<AggFunc<AggData<SingleValueDataFixed<arrow::Int16Type>>>>(argument_type);
-        case arrow::Type::INT32:
-            return std::make_shared<AggFunc<AggData<SingleValueDataFixed<arrow::Int32Type>>>>(argument_type);
-        case arrow::Type::INT64:
-            return std::make_shared<AggFunc<AggData<SingleValueDataFixed<arrow::Int64Type>>>>(argument_type);
-        case arrow::Type::UINT8:
-            return std::make_shared<AggFunc<AggData<SingleValueDataFixed<arrow::UInt8Type>>>>(argument_type);
-        case arrow::Type::UINT16:
-            return std::make_shared<AggFunc<AggData<SingleValueDataFixed<arrow::UInt16Type>>>>(argument_type);
-        case arrow::Type::UINT32:
-            return std::make_shared<AggFunc<AggData<SingleValueDataFixed<arrow::UInt32Type>>>>(argument_type);
-        case arrow::Type::UINT64:
-            return std::make_shared<AggFunc<AggData<SingleValueDataFixed<arrow::UInt64Type>>>>(argument_type);
-        case arrow::Type::FLOAT:
-            return std::make_shared<AggFunc<AggData<SingleValueDataFixed<arrow::FloatType>>>>(argument_type);
-        case arrow::Type::DOUBLE:
-            return std::make_shared<AggFunc<AggData<SingleValueDataFixed<arrow::DoubleType>>>>(argument_type);
-        case arrow::Type::TIMESTAMP:
-            return std::make_shared<AggFunc<AggData<SingleValueDataFixed<arrow::TimestampType>>>>(argument_type);
-        case arrow::Type::DURATION:
-            return std::make_shared<AggFunc<AggData<SingleValueDataFixed<arrow::DurationType>>>>(argument_type);
-        case arrow::Type::BINARY:
-            return std::make_shared<AggFunc<AggData<SingleValueDataString<false>>>>(argument_type);
-        case arrow::Type::STRING:
-            return std::make_shared<AggFunc<AggData<SingleValueDataString<true>>>>(argument_type);
-        default:
-            break;
-    }
-
-    //return std::make_shared<AggFunc<AggData<SingleValueDataGeneric>>>(argument_type); // TODO
-    return {};
+    return arrow::dispatchTypeOr(
+        argument_types[0]->id(),
+        MinMaxAnyTypeIds{},
+        []() -> std::shared_ptr<IAggregateFunction> { return {}; },
+        [&](auto traits) -> std::shared_ptr<IAggregateFunction> {
+            using ValueData = typename SingleValueDataFor<typename decltype(traits)::Type>::Type;
+            return std::make_shared<AggFunc<AggData<ValueData>>>(argument_types[0]);
+        });
 }
 
 template <template <typename> typename AggFunc, template <typename> typename AggData>

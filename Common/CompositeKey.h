@@ -13,6 +13,7 @@
 
 #include <arrow/api.h>
 #include <arrow_clickhouse_types.h>
+#include <Columns/ColumnsCommon.h>
 #include <Common/projection.h>
 
 namespace AH
@@ -159,45 +160,35 @@ private:
         if (!lhs.type() || !rhs.type() || lhs.type()->id() != rhs.type()->id())
             throw std::runtime_error("CompositeKey: incompatible column types");
 
-        switch (lhs.type()->id())
-        {
-            case arrow::Type::BOOL:
-                return CompareView<arrow::BooleanArray, notNull>(lhs, lpos, rhs, rpos);
-            case arrow::Type::INT8:
-                return CompareView<arrow::Int8Array, notNull>(lhs, lpos, rhs, rpos);
-            case arrow::Type::UINT8:
-                return CompareView<arrow::UInt8Array, notNull>(lhs, lpos, rhs, rpos);
-            case arrow::Type::INT16:
-                return CompareView<arrow::Int16Array, notNull>(lhs, lpos, rhs, rpos);
-            case arrow::Type::UINT16:
-                return CompareView<arrow::UInt16Array, notNull>(lhs, lpos, rhs, rpos);
-            case arrow::Type::INT32:
-                return CompareView<arrow::Int32Array, notNull>(lhs, lpos, rhs, rpos);
-            case arrow::Type::UINT32:
-                return CompareView<arrow::UInt32Array, notNull>(lhs, lpos, rhs, rpos);
-            case arrow::Type::INT64:
-                return CompareView<arrow::Int64Array, notNull>(lhs, lpos, rhs, rpos);
-            case arrow::Type::UINT64:
-                return CompareView<arrow::UInt64Array, notNull>(lhs, lpos, rhs, rpos);
-            case arrow::Type::FLOAT:
-                return CompareView<arrow::FloatArray, notNull>(lhs, lpos, rhs, rpos);
-            case arrow::Type::DOUBLE:
-                return CompareView<arrow::DoubleArray, notNull>(lhs, lpos, rhs, rpos);
-            case arrow::Type::STRING:
-                return CompareView<arrow::StringArray, notNull>(lhs, lpos, rhs, rpos);
-            case arrow::Type::BINARY:
-                return CompareView<arrow::BinaryArray, notNull>(lhs, lpos, rhs, rpos);
-            case arrow::Type::FIXED_SIZE_BINARY:
-                return CompareView<arrow::FixedSizeBinaryArray, notNull>(lhs, lpos, rhs, rpos);
-            case arrow::Type::TIMESTAMP:
-                return CompareView<arrow::TimestampArray, notNull>(lhs, lpos, rhs, rpos);
-            case arrow::Type::DURATION:
-                return CompareView<arrow::DurationArray, notNull>(lhs, lpos, rhs, rpos);
-            case arrow::Type::DECIMAL:
-                return CompareView<arrow::DecimalArray, notNull>(lhs, lpos, rhs, rpos);
-            default:
+        using CompareTypeIds = arrow::TypeIdList<
+            arrow::Type::BOOL,
+            arrow::Type::INT8,
+            arrow::Type::UINT8,
+            arrow::Type::INT16,
+            arrow::Type::UINT16,
+            arrow::Type::INT32,
+            arrow::Type::UINT32,
+            arrow::Type::INT64,
+            arrow::Type::UINT64,
+            arrow::Type::FLOAT,
+            arrow::Type::DOUBLE,
+            arrow::Type::STRING,
+            arrow::Type::BINARY,
+            arrow::Type::FIXED_SIZE_BINARY,
+            arrow::Type::TIMESTAMP,
+            arrow::Type::DURATION,
+            arrow::Type::DECIMAL>;
+
+        return arrow::dispatchTypeOr(
+            lhs.type()->id(),
+            CompareTypeIds{},
+            [&]() -> std::partial_ordering {
                 throw std::runtime_error("CompositeKey: unsupported column type " + lhs.type()->ToString());
-        }
+            },
+            [&](auto traits) -> std::partial_ordering {
+                using ArrayType = typename ColumnFor<typename decltype(traits)::Type>::Type;
+                return CompareView<ArrayType, notNull>(lhs, lpos, rhs, rpos);
+            });
     }
 
     template <typename ArrayType>

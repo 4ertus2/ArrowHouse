@@ -15,6 +15,36 @@
 namespace AH
 {
 
+template <typename ArrowType>
+struct ColumnFor;
+
+template <typename ArrowType>
+struct MutableColumnFor;
+
+#define AH_COLUMN_TRAITS(ARROW_TYPE, COLUMN_TYPE, MUTABLE_TYPE) \
+    template <> struct ColumnFor<arrow::ARROW_TYPE> { using Type = COLUMN_TYPE; }; \
+    template <> struct MutableColumnFor<arrow::ARROW_TYPE> { using Type = MUTABLE_TYPE; };
+
+AH_COLUMN_TRAITS(BooleanType, arrow::BooleanArray, arrow::BooleanBuilder)
+AH_COLUMN_TRAITS(Int8Type, ColumnInt8, MutableColumnInt8)
+AH_COLUMN_TRAITS(Int16Type, ColumnInt16, MutableColumnInt16)
+AH_COLUMN_TRAITS(Int32Type, ColumnInt32, MutableColumnInt32)
+AH_COLUMN_TRAITS(Int64Type, ColumnInt64, MutableColumnInt64)
+AH_COLUMN_TRAITS(UInt8Type, ColumnUInt8, MutableColumnUInt8)
+AH_COLUMN_TRAITS(UInt16Type, ColumnUInt16, MutableColumnUInt16)
+AH_COLUMN_TRAITS(UInt32Type, ColumnUInt32, MutableColumnUInt32)
+AH_COLUMN_TRAITS(UInt64Type, ColumnUInt64, MutableColumnUInt64)
+AH_COLUMN_TRAITS(FloatType, ColumnFloat32, MutableColumnFloat32)
+AH_COLUMN_TRAITS(DoubleType, ColumnFloat64, MutableColumnFloat64)
+AH_COLUMN_TRAITS(StringType, ColumnString, MutableColumnString)
+AH_COLUMN_TRAITS(BinaryType, ColumnBinary, MutableColumnBinary)
+AH_COLUMN_TRAITS(FixedSizeBinaryType, ColumnFixedString, MutableColumnFixedString)
+AH_COLUMN_TRAITS(TimestampType, ColumnTimestamp, MutableColumnTimestamp)
+AH_COLUMN_TRAITS(DurationType, ColumnDuration, MutableColumnDuration)
+AH_COLUMN_TRAITS(DecimalType, ColumnDecimal, MutableColumnDecimal)
+
+#undef AH_COLUMN_TRAITS
+
 /// Counts how many bytes of `filt` are greater than zero.
 size_t countBytesInFilter(const uint8_t * filt, size_t start, size_t end);
 size_t countBytesInFilterWithNull(const uint8_t * filt, const uint8_t * null_map, size_t start, size_t end);
@@ -89,35 +119,32 @@ inline bool insertSameSizeNumber(MutableColumn & column, T value)
     if (!column.type())
         throw Exception("unexpected type");
 
-    switch (column.type()->id())
-    {
-        case arrow::Type::UINT8:
-            return static_cast<MutableColumnUInt8 &>(column).Append(static_cast<UInt8>(value)).ok();
-        case arrow::Type::UINT16:
-            return static_cast<MutableColumnUInt16 &>(column).Append(static_cast<UInt16>(value)).ok();
-        case arrow::Type::UINT32:
-            return static_cast<MutableColumnUInt32 &>(column).Append(static_cast<UInt32>(value)).ok();
-        case arrow::Type::UINT64:
-            return static_cast<MutableColumnUInt64 &>(column).Append(static_cast<UInt64>(value)).ok();
-        case arrow::Type::INT8:
-            return static_cast<MutableColumnInt8 &>(column).Append(static_cast<Int8>(value)).ok();
-        case arrow::Type::INT16:
-            return static_cast<MutableColumnInt16 &>(column).Append(static_cast<Int16>(value)).ok();
-        case arrow::Type::INT32:
-            return static_cast<MutableColumnInt32 &>(column).Append(static_cast<Int32>(value)).ok();
-        case arrow::Type::INT64:
-            return static_cast<MutableColumnInt64 &>(column).Append(static_cast<Int64>(value)).ok();
-        case arrow::Type::FLOAT:
-            return static_cast<MutableColumnFloat32 &>(column).Append(static_cast<float>(value)).ok();
-        case arrow::Type::DOUBLE:
-            return static_cast<MutableColumnFloat64 &>(column).Append(static_cast<double>(value)).ok();
-        case arrow::Type::TIMESTAMP:
-            return static_cast<MutableColumnTimestamp &>(column).Append(static_cast<Int64>(value)).ok();
-        case arrow::Type::DURATION:
-            return static_cast<MutableColumnDuration &>(column).Append(static_cast<Int64>(value)).ok();
-        default:
-            throw Exception("unexpected type");
-    }
+    using SameSizeTypeIds = arrow::TypeIdList<
+        arrow::Type::UINT8,
+        arrow::Type::UINT16,
+        arrow::Type::UINT32,
+        arrow::Type::UINT64,
+        arrow::Type::INT8,
+        arrow::Type::INT16,
+        arrow::Type::INT32,
+        arrow::Type::INT64,
+        arrow::Type::FLOAT,
+        arrow::Type::DOUBLE,
+        arrow::Type::TIMESTAMP,
+        arrow::Type::DURATION>;
+
+    return arrow::dispatchTypeOr(
+        column.type()->id(),
+        SameSizeTypeIds{},
+        []() -> bool { throw Exception("unexpected type"); },
+        [](auto traits, MutableColumn & dst, T v) -> bool {
+            using ArrowType = typename decltype(traits)::Type;
+            using TargetColumn = typename MutableColumnFor<ArrowType>::Type;
+            using CType = typename arrow::TypeTraits<ArrowType>::CType;
+            return static_cast<TargetColumn &>(dst).Append(static_cast<CType>(v)).ok();
+        },
+        column,
+        value);
 }
 
 inline bool insertTimestamp(MutableColumn & column, Int64 value)

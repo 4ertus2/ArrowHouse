@@ -14,6 +14,8 @@
 
 #include <arrow/status.h>
 #include <arrow/type.h>
+#include <arrow/type_traits.h>
+#include <arrow/type_dispatch.h>
 #include <arrow/array.h>
 #include <arrow/builder.h>
 #include <arrow/scalar.h>

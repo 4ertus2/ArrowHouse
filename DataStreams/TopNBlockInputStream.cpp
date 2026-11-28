@@ -4,6 +4,7 @@
 
 #include <DataStreams/TopNBlockInputStream.h>
 
+#include <Columns/ColumnsCommon.h>
 #include <arrow/api.h>
 
 #include <algorithm>
@@ -116,48 +117,48 @@ arrow::ArrayPtr gatherColumn(const std::vector<RowRef> & rows, size_t column)
         throw std::runtime_error("TopN: no rows to gather");
 
     const DataTypePtr type = rows.front().block_data->schema()->field(static_cast<int>(column))->type();
-#define AH_GATHER_NUMERIC(TYPE_ID, BUILDER_TYPE, ARRAY_TYPE)                                                            \
-    case arrow::Type::TYPE_ID:                                                                                          \
-        return gatherFixed<BUILDER_TYPE, ARRAY_TYPE>(rows, column, [](const auto & array, int64_t row) {                 \
-            return array.Value(row);                                                                                    \
-        })
 
-    switch (type->id())
-    {
-        AH_GATHER_NUMERIC(BOOL, arrow::BooleanBuilder, arrow::BooleanArray);
-        AH_GATHER_NUMERIC(INT8, arrow::Int8Builder, arrow::Int8Array);
-        AH_GATHER_NUMERIC(UINT8, arrow::UInt8Builder, arrow::UInt8Array);
-        AH_GATHER_NUMERIC(INT16, arrow::Int16Builder, arrow::Int16Array);
-        AH_GATHER_NUMERIC(UINT16, arrow::UInt16Builder, arrow::UInt16Array);
-        AH_GATHER_NUMERIC(INT32, arrow::Int32Builder, arrow::Int32Array);
-        AH_GATHER_NUMERIC(UINT32, arrow::UInt32Builder, arrow::UInt32Array);
-        AH_GATHER_NUMERIC(INT64, arrow::Int64Builder, arrow::Int64Array);
-        AH_GATHER_NUMERIC(UINT64, arrow::UInt64Builder, arrow::UInt64Array);
-        AH_GATHER_NUMERIC(FLOAT, arrow::FloatBuilder, arrow::FloatArray);
-        AH_GATHER_NUMERIC(DOUBLE, arrow::DoubleBuilder, arrow::DoubleArray);
+    using GatherTypeIds = arrow::TypeIdList<
+        arrow::Type::BOOL,
+        arrow::Type::INT8,
+        arrow::Type::UINT8,
+        arrow::Type::INT16,
+        arrow::Type::UINT16,
+        arrow::Type::INT32,
+        arrow::Type::UINT32,
+        arrow::Type::INT64,
+        arrow::Type::UINT64,
+        arrow::Type::FLOAT,
+        arrow::Type::DOUBLE,
+        arrow::Type::TIMESTAMP,
+        arrow::Type::DURATION,
+        arrow::Type::STRING,
+        arrow::Type::BINARY,
+        arrow::Type::FIXED_SIZE_BINARY>;
 
-        case arrow::Type::TIMESTAMP:
-            return gatherFixed<arrow::TimestampBuilder, arrow::TimestampArray>(rows, column, [](const auto & array, int64_t row) {
-                return array.Value(row);
-            });
-        case arrow::Type::DURATION:
-            return gatherFixed<arrow::DurationBuilder, arrow::DurationArray>(rows, column, [](const auto & array, int64_t row) {
-                return array.Value(row);
-            });
-        case arrow::Type::STRING:
-            return gatherFixed<arrow::StringBuilder, arrow::StringArray>(rows, column, [](const auto & array, int64_t row) {
-                return array.GetView(row);
-            });
-        case arrow::Type::BINARY:
-            return gatherFixed<arrow::BinaryBuilder, arrow::BinaryArray>(rows, column, [](const auto & array, int64_t row) {
-                return array.GetView(row);
-            });
-        case arrow::Type::FIXED_SIZE_BINARY:
-            return gatherTyped<arrow::FixedSizeBinaryTypedBuilder, arrow::FixedSizeBinaryArray>(type, rows, column);
-        default:
-            throw std::runtime_error("TopN: unsupported column type " + type->ToString());
-    }
-#undef AH_GATHER_NUMERIC
+    return arrow::dispatchTypeOr(
+        type->id(),
+        GatherTypeIds{},
+        [&]() -> arrow::ArrayPtr { throw std::runtime_error("TopN: unsupported column type " + type->ToString()); },
+        [&](auto traits) -> arrow::ArrayPtr {
+            constexpr arrow::Type id = decltype(traits)::id;
+            using ArrowType = typename decltype(traits)::Type;
+            using ArrayType = typename ColumnFor<ArrowType>::Type;
+            using Builder = typename MutableColumnFor<ArrowType>::Type;
+
+            if constexpr (id == arrow::Type::FIXED_SIZE_BINARY)
+                return gatherTyped<Builder, ArrayType>(type, rows, column);
+            else
+            {
+                auto getValue = [](const auto & array, int64_t row) -> decltype(auto) {
+                    if constexpr (requires { array.GetView(row); })
+                        return array.GetView(row);
+                    else
+                        return array.Value(row);
+                };
+                return gatherFixed<Builder, ArrayType>(rows, column, std::move(getValue));
+            }
+        });
 }
 
 } // namespace

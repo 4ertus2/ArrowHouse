@@ -77,37 +77,31 @@ static inline size_t ALWAYS_INLINE packFixedStringKey(char * __restrict bytes, c
 
 static inline size_t ALWAYS_INLINE switchPackFixedKey(char * __restrict bytes, const IColumn * column, size_t row)
 {
-    switch (column->type_id())
-    {
-        case arrow::Type::UINT8:
-            return packFixedKey<DataTypeUInt8>(bytes, column, row);
-        case arrow::Type::UINT16:
-            return packFixedKey<DataTypeUInt16>(bytes, column, row);
-        case arrow::Type::UINT32:
-            return packFixedKey<DataTypeUInt32>(bytes, column, row);
-        case arrow::Type::UINT64:
-            return packFixedKey<DataTypeUInt64>(bytes, column, row);
-        case arrow::Type::INT8:
-            return packFixedKey<DataTypeInt8>(bytes, column, row);
-        case arrow::Type::INT16:
-            return packFixedKey<DataTypeInt16>(bytes, column, row);
-        case arrow::Type::INT32:
-            return packFixedKey<DataTypeInt32>(bytes, column, row);
-        case arrow::Type::INT64:
-            return packFixedKey<DataTypeInt64>(bytes, column, row);
-        case arrow::Type::FLOAT:
-            return packFixedKey<DataTypeFloat32>(bytes, column, row);
-        case arrow::Type::DOUBLE:
-            return packFixedKey<DataTypeFloat64>(bytes, column, row);
-        case arrow::Type::TIMESTAMP:
-            return packFixedKey<DataTypeTimestamp>(bytes, column, row);
-        case arrow::Type::DURATION:
-            return packFixedKey<DataTypeDuration>(bytes, column, row);
-        // TODO: TIME32 DATE64 TIME64 INTERVAL_DAY_TIME DECIMAL128 DECIMAL256
-        default:
-            return packFixedStringKey(bytes, column, row);
-    }
-    return 0;
+    // TODO: TIME32 DATE64 TIME64 INTERVAL_DAY_TIME DECIMAL128 DECIMAL256
+    using FixedKeyTypeIds = arrow::TypeIdList<
+        arrow::Type::UINT8,
+        arrow::Type::UINT16,
+        arrow::Type::UINT32,
+        arrow::Type::UINT64,
+        arrow::Type::INT8,
+        arrow::Type::INT16,
+        arrow::Type::INT32,
+        arrow::Type::INT64,
+        arrow::Type::FLOAT,
+        arrow::Type::DOUBLE,
+        arrow::Type::TIMESTAMP,
+        arrow::Type::DURATION>;
+
+    return arrow::dispatchTypeOr(
+        column->type_id(),
+        FixedKeyTypeIds{},
+        [&]() -> size_t { return packFixedStringKey(bytes, column, row); },
+        [](auto traits, char * dst, const IColumn * col, size_t r) -> size_t {
+            return packFixedKey<typename decltype(traits)::Type>(dst, col, r);
+        },
+        bytes,
+        column,
+        row);
 }
 
 }

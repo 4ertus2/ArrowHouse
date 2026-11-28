@@ -11,10 +11,25 @@
 
 #include <cstdint>
 #include <string>
+#include <type_traits>
 #include <unordered_set>
 
 namespace AH
 {
+
+using CountDistinctTypeIds = arrow::TypeIdList<
+    arrow::Type::BOOL,
+    arrow::Type::UINT8,
+    arrow::Type::INT8,
+    arrow::Type::UINT16,
+    arrow::Type::INT16,
+    arrow::Type::UINT32,
+    arrow::Type::INT32,
+    arrow::Type::UINT64,
+    arrow::Type::INT64,
+    arrow::Type::STRING,
+    arrow::Type::BINARY,
+    arrow::Type::FIXED_SIZE_BINARY>;
 
 /// COUNT(DISTINCT x). Values are kept in a set; ClickBench data is small
 /// enough that exact counting is preferable to a probabilistic sketch.
@@ -52,41 +67,34 @@ public:
         if (!value || !value->type())
             return;
 
-        switch (value->type()->id())
-        {
-#define AH_COUNT_DISTINCT_NUMBER(TYPE_ID, SCALAR_TYPE, SET, VALUE_TYPE)                                                  \
-    case arrow::Type::TYPE_ID:                                                                                           \
-    {                                                                                                                    \
-        auto typed = std::static_pointer_cast<arrow::SCALAR_TYPE>(value);                                                \
-        if (typed)                                                                                                       \
-            data(place).SET.insert(static_cast<VALUE_TYPE>(typed->value));                                               \
-        break;                                                                                                           \
-    }
+        arrow::dispatchTypeOr(
+            value->type()->id(),
+            CountDistinctTypeIds{},
+            [] {},
+            [&](auto traits) {
+                using Traits = decltype(traits);
+                if constexpr (
+                    Traits::id == arrow::Type::STRING || Traits::id == arrow::Type::BINARY
+                    || Traits::id == arrow::Type::FIXED_SIZE_BINARY)
+                {
+                    auto typed = std::dynamic_pointer_cast<arrow::StringLikeScalar>(value);
+                    if (typed)
+                        data(place).strings.insert(typed->value);
+                }
+                else
+                {
+                    using ArrowType = typename Traits::Type;
+                    using CType = typename arrow::TypeTraits<ArrowType>::CType;
+                    auto typed = std::dynamic_pointer_cast<arrow::NumericScalar<ArrowType>>(value);
+                    if (!typed)
+                        return;
 
-            AH_COUNT_DISTINCT_NUMBER(BOOL, BooleanScalar, numbers, UInt64)
-            AH_COUNT_DISTINCT_NUMBER(UINT8, UInt8Scalar, numbers, UInt64)
-            AH_COUNT_DISTINCT_NUMBER(UINT16, UInt16Scalar, numbers, UInt64)
-            AH_COUNT_DISTINCT_NUMBER(UINT32, UInt32Scalar, numbers, UInt64)
-            AH_COUNT_DISTINCT_NUMBER(UINT64, UInt64Scalar, numbers, UInt64)
-            AH_COUNT_DISTINCT_NUMBER(INT8, Int8Scalar, signed_numbers, Int64)
-            AH_COUNT_DISTINCT_NUMBER(INT16, Int16Scalar, signed_numbers, Int64)
-            AH_COUNT_DISTINCT_NUMBER(INT32, Int32Scalar, signed_numbers, Int64)
-            AH_COUNT_DISTINCT_NUMBER(INT64, Int64Scalar, signed_numbers, Int64)
-
-#undef AH_COUNT_DISTINCT_NUMBER
-
-            case arrow::Type::STRING:
-            case arrow::Type::BINARY:
-            case arrow::Type::FIXED_SIZE_BINARY:
-            {
-                auto typed = std::static_pointer_cast<arrow::StringLikeScalar>(value);
-                if (typed)
-                    data(place).strings.insert(typed->value);
-                break;
-            }
-            default:
-                break;
-        }
+                    if constexpr (std::is_signed_v<CType>)
+                        data(place).signed_numbers.insert(static_cast<Int64>(typed->value));
+                    else
+                        data(place).numbers.insert(static_cast<UInt64>(typed->value));
+                }
+            });
     }
 
     void addBatchSinglePlace(
@@ -128,24 +136,13 @@ public:
         if (argument_types.size() != 1)
             return {};
 
-        switch (argument_types[0]->id())
-        {
-            case arrow::Type::BOOL:
-            case arrow::Type::UINT8:
-            case arrow::Type::INT8:
-            case arrow::Type::UINT16:
-            case arrow::Type::INT16:
-            case arrow::Type::UINT32:
-            case arrow::Type::INT32:
-            case arrow::Type::UINT64:
-            case arrow::Type::INT64:
-            case arrow::Type::STRING:
-            case arrow::Type::BINARY:
-            case arrow::Type::FIXED_SIZE_BINARY:
+        return arrow::dispatchTypeOr(
+            argument_types[0]->id(),
+            CountDistinctTypeIds{},
+            []() -> AggregateFunctionPtr { return {}; },
+            [&](auto) -> AggregateFunctionPtr {
                 return std::make_shared<AggregateFunctionCountDistinct>(argument_types);
-            default:
-                return {};
-        }
+            });
     }
 };
 

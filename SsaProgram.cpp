@@ -2,10 +2,12 @@
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <type_traits>
 #include <unordered_set>
 #include <utility>
 #include <vector>
 
+#include <Columns/ColumnsCommon.h>
 #include <Common/projection.h>
 #include <SsaProgram.h>
 
@@ -117,68 +119,52 @@ arrow::Result<arrow::ArrayPtr> FilterArray(const arrow::ArrayPtr & column, const
     if (static_cast<size_t>(column->length()) != bits.size())
         return arrow::Status::Invalid("FilterArray: filter length does not match column");
 
-#define AH_FILTER_NUMERIC(TYPE, ARRAY_TYPE, BUILDER_TYPE)                                                      \
-    case arrow::Type::TYPE:                                                                                    \
-    {                                                                                                          \
-        const auto & typed = static_cast<const arrow::ARRAY_TYPE &>(*column);                                  \
-        return FilterWithBuilder<arrow::BUILDER_TYPE>(column, bits, [&](int64_t i) { return typed.Value(i); }); \
-    }
+    using FilterTypeIds = arrow::TypeIdList<
+        arrow::Type::BOOL,
+        arrow::Type::INT8,
+        arrow::Type::UINT8,
+        arrow::Type::INT16,
+        arrow::Type::UINT16,
+        arrow::Type::INT32,
+        arrow::Type::UINT32,
+        arrow::Type::INT64,
+        arrow::Type::UINT64,
+        arrow::Type::FLOAT,
+        arrow::Type::DOUBLE,
+        arrow::Type::TIMESTAMP,
+        arrow::Type::DURATION,
+        arrow::Type::STRING,
+        arrow::Type::BINARY,
+        arrow::Type::FIXED_SIZE_BINARY,
+        arrow::Type::DECIMAL>;
 
-    switch (column->type()->id())
-    {
-        AH_FILTER_NUMERIC(BOOL, BooleanArray, BooleanBuilder)
-        AH_FILTER_NUMERIC(INT8, Int8Array, Int8Builder)
-        AH_FILTER_NUMERIC(UINT8, UInt8Array, UInt8Builder)
-        AH_FILTER_NUMERIC(INT16, Int16Array, Int16Builder)
-        AH_FILTER_NUMERIC(UINT16, UInt16Array, UInt16Builder)
-        AH_FILTER_NUMERIC(INT32, Int32Array, Int32Builder)
-        AH_FILTER_NUMERIC(UINT32, UInt32Array, UInt32Builder)
-        AH_FILTER_NUMERIC(INT64, Int64Array, Int64Builder)
-        AH_FILTER_NUMERIC(UINT64, UInt64Array, UInt64Builder)
-        AH_FILTER_NUMERIC(FLOAT, FloatArray, FloatBuilder)
-        AH_FILTER_NUMERIC(DOUBLE, DoubleArray, DoubleBuilder)
-
-        case arrow::Type::TIMESTAMP:
-        {
-            const auto & typed = static_cast<const arrow::TimestampArray &>(*column);
-            return FilterWithTypedBuilder<arrow::TimestampBuilder>(
-                column->type(), column, bits, [&](int64_t i) { return typed.Value(i); });
-        }
-        case arrow::Type::DURATION:
-        {
-            const auto & typed = static_cast<const arrow::DurationArray &>(*column);
-            return FilterWithTypedBuilder<arrow::DurationBuilder>(
-                column->type(), column, bits, [&](int64_t i) { return typed.Value(i); });
-        }
-        case arrow::Type::STRING:
-        {
-            const auto & typed = static_cast<const arrow::StringArray &>(*column);
-            return FilterWithBuilder<arrow::StringBuilder>(
-                column, bits, [&](int64_t i) { return typed.GetView(i); });
-        }
-        case arrow::Type::BINARY:
-        {
-            const auto & typed = static_cast<const arrow::BinaryArray &>(*column);
-            return FilterWithBuilder<arrow::BinaryBuilder>(
-                column, bits, [&](int64_t i) { return typed.GetView(i); });
-        }
-        case arrow::Type::FIXED_SIZE_BINARY:
-        {
-            const auto & typed = static_cast<const arrow::FixedSizeBinaryArray &>(*column);
-            return FilterWithTypedBuilder<arrow::FixedSizeBinaryTypedBuilder>(
-                column->type(), column, bits, [&](int64_t i) { return typed.GetView(i); });
-        }
-        case arrow::Type::DECIMAL:
-        {
-            const auto & typed = static_cast<const arrow::DecimalArray &>(*column);
-            return FilterWithTypedBuilder<arrow::DecimalTypedBuilder>(
-                column->type(), column, bits, [&](int64_t i) { return typed.GetView(i); });
-        }
-        default:
+    return arrow::dispatchTypeOr(
+        column->type()->id(),
+        FilterTypeIds{},
+        [&]() -> arrow::Result<arrow::ArrayPtr> {
             return arrow::Status::NotImplemented("FilterArray for type " + column->type()->ToString());
-    }
+        },
+        [&](auto traits) -> arrow::Result<arrow::ArrayPtr> {
+            constexpr arrow::Type id = decltype(traits)::id;
+            using ArrowType = typename decltype(traits)::Type;
+            using ArrayType = typename AH::ColumnFor<ArrowType>::Type;
+            using Builder = typename AH::MutableColumnFor<ArrowType>::Type;
 
-#undef AH_FILTER_NUMERIC
+            const auto & typed = static_cast<const ArrayType &>(*column);
+            auto getValue = [&](int64_t i) -> decltype(auto) {
+                if constexpr (requires { typed.GetView(i); })
+                    return typed.GetView(i);
+                else
+                    return typed.Value(i);
+            };
+
+            if constexpr (
+                id == arrow::Type::TIMESTAMP || id == arrow::Type::DURATION
+                || id == arrow::Type::FIXED_SIZE_BINARY || id == arrow::Type::DECIMAL)
+                return FilterWithTypedBuilder<Builder>(column->type(), column, bits, std::move(getValue));
+            else
+                return FilterWithBuilder<Builder>(column, bits, std::move(getValue));
+        });
 }
 
 }
