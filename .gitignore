@@ -1,1 +1,15 @@
 build*/
+/contrib/arrow/
+/contrib/boost/
+/contrib/brotli/
+/contrib/bzip2/
+/contrib/googletest/
+/contrib/lz4/
+/contrib/nanoarrow/
+/contrib/re2/
+/contrib/snappy/
+/contrib/thrift/
+/contrib/utf8proc/
+/contrib/xsimd/
+/contrib/zlib/
+/contrib/zstd/

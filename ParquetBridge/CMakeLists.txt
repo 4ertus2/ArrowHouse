@@ -1,39 +1,42 @@
 # Build the small Arrow C++ runtime that ArrowHouse actually uses.
 #
-# Arrow is not vendored here. It is compiled from the contrib/arrow submodule
-# into the build tree, and only Parquet plus the scalar compute kernels are
-# enabled. The in-process data model is selected by AH_USE_NANOARROW; Parquet
-# is reached through the neutral AH::ParquetRaw boundary. The nano-only compute
-# boundary lives in shim/arrow/compute.
+# Arrow is not vendored here. It is fetched into the ClickHouse-compatible
+# contrib/arrow path by cmake/Dependencies.cmake and compiled into the build
+# tree. Parquet plus the scalar compute kernels are enabled with all Parquet
+# codecs and SIMD optimizations. The in-process data model is selected by
+# AH_USE_NANOARROW; Parquet is reached through the neutral AH::ParquetRaw
+# boundary. The nano-only compute boundary lives in shim/arrow/compute.
 
 include(ExternalProject)
 
 if (NOT EXISTS "${AH_ARROW_SOURCE_DIR}/src/parquet/column_reader.h")
-    message(FATAL_ERROR "contrib/arrow is missing; run git submodule update --init")
+    message(FATAL_ERROR "contrib/arrow is missing; re-run CMake to fetch it")
 endif ()
 
 set(AH_ARROW_SHARED_LIB "${AH_ARROW_OUTPUT_DIR}/libarrow.so.2300.1.0")
 set(AH_ARROW_COMPUTE_SHARED_LIB "${AH_ARROW_OUTPUT_DIR}/libarrow_compute.so.2300.1.0")
 set(AH_PARQUET_SHARED_LIB "${AH_ARROW_OUTPUT_DIR}/libparquet.so.2300.1.0")
 
-# Extra CMake arguments for the nested Arrow build, e.g. to reuse an already
-# downloaded dependency source tree:
-#   -DAH_ARROW_EXTRA_CMAKE_ARGS=-DFETCHCONTENT_SOURCE_DIR_BOOST=/path/to/boost
+# Extra CMake arguments for the nested Arrow build. Managed contrib sources are
+# passed automatically; this is only for unusual toolchain overrides.
 set(AH_ARROW_EXTRA_CMAKE_ARGS "" CACHE STRING "Extra CMake arguments for the Arrow source build")
 
-# Arrow's bundled Thrift URL points at the Apache download mirror, which is
-# often unavailable from CI. Fetch the same 0.22.0 tag from GitHub and give
-# Arrow the extracted source tree instead.
-set(AH_THRIFT_SOURCE_DIR "${CMAKE_BINARY_DIR}/arrow-thirdparty/thrift-src")
-ExternalProject_Add(ah_thrift_source
-    URL https://github.com/apache/thrift/archive/refs/tags/v0.22.0.tar.gz
-    URL_HASH SHA256=c4649c5879dd56c88f1e7a1c03e0fbfcc3b2a2872fb81616bffba5aa8a225a37
-    DOWNLOAD_EXTRACT_TIMESTAMP TRUE
-    SOURCE_DIR "${AH_THRIFT_SOURCE_DIR}"
-    CONFIGURE_COMMAND ""
-    BUILD_COMMAND ""
-    INSTALL_COMMAND ""
-)
+if (CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$")
+    set(AH_ARROW_SIMD_DEFAULT "AVX2")
+else ()
+    set(AH_ARROW_SIMD_DEFAULT "DEFAULT")
+endif ()
+set(AH_ARROW_SIMD_LEVEL "${AH_ARROW_SIMD_DEFAULT}" CACHE STRING "Compile-time SIMD level for the Arrow source build")
+set_property(CACHE AH_ARROW_SIMD_LEVEL PROPERTY STRINGS NONE SSE4_2 AVX2 AVX512 NEON SVE DEFAULT)
+set(AH_ARROW_RUNTIME_SIMD_LEVEL "MAX" CACHE STRING "Maximum runtime SIMD level for the Arrow source build")
+set_property(CACHE AH_ARROW_RUNTIME_SIMD_LEVEL PROPERTY STRINGS NONE SSE4_2 AVX2 AVX512 MAX)
+
+# Snappy 1.2.2 uses AVX2 intrinsics without including their header. Arrow passes
+# -march=haswell -mavx2 to that external project when runtime SIMD is enabled.
+set(AH_ARROW_CXX_FLAGS "")
+if (CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$")
+    string(APPEND AH_ARROW_CXX_FLAGS " -include immintrin.h")
+endif ()
 
 ExternalProject_Add(ah_arrow_source
     SOURCE_DIR "${AH_ARROW_SOURCE_DIR}"
@@ -42,11 +45,17 @@ ExternalProject_Add(ah_arrow_source
     UPDATE_COMMAND ""
     PATCH_COMMAND ""
     INSTALL_COMMAND ""
-    DEPENDS ah_thrift_source
+    DEPENDS ${AH_ARROW_DEP_TARGETS}
     CMAKE_ARGS
         -DCMAKE_C_COMPILER=${CMAKE_C_COMPILER}
         -DCMAKE_CXX_COMPILER=${CMAKE_CXX_COMPILER}
+        -DCMAKE_CXX_FLAGS=${AH_ARROW_CXX_FLAGS}
         -DCMAKE_BUILD_TYPE=Release
+        -DCMAKE_PROJECT_INCLUDE=${AH_ARROW_THIRDPARTY_ENV_SCRIPT}
+        -DFETCHCONTENT_SOURCE_DIR_BOOST=${ArrowHouse_SOURCE_DIR}/contrib/boost
+        -DFETCHCONTENT_SOURCE_DIR_LZ4=${ArrowHouse_SOURCE_DIR}/contrib/lz4
+        -DFETCHCONTENT_SOURCE_DIR_RE2=${ArrowHouse_SOURCE_DIR}/contrib/re2
+        -DFETCHCONTENT_SOURCE_DIR_THRIFT=${ArrowHouse_SOURCE_DIR}/contrib/thrift
         -DARROW_BUILD_SHARED=ON
         -DARROW_BUILD_STATIC=OFF
         -DARROW_BUILD_TESTS=OFF
@@ -67,19 +76,19 @@ ExternalProject_Add(ah_arrow_source
         -DARROW_GANDIVA=OFF
         -DARROW_JEMALLOC=OFF
         -DARROW_MIMALLOC=OFF
-        -DARROW_SIMD_LEVEL=NONE
-        -DARROW_RUNTIME_SIMD_LEVEL=NONE
-        # ClickBench's hits Parquet files are Snappy-compressed; do not build the
-        # other codecs just to carry unused third-party sources into the build.
+        -DARROW_SIMD_LEVEL=${AH_ARROW_SIMD_LEVEL}
+        -DARROW_RUNTIME_SIMD_LEVEL=${AH_ARROW_RUNTIME_SIMD_LEVEL}
+        # ArrowHouse reads general Parquet files, not just ClickBench's Snappy
+        # files. Build every codec Arrow supports for Parquet pages.
         -DARROW_WITH_SNAPPY=ON
-        -DARROW_WITH_LZ4=OFF
-        -DARROW_WITH_ZLIB=OFF
-        -DARROW_WITH_ZSTD=OFF
-        -DARROW_WITH_BROTLI=OFF
-        -DARROW_WITH_BZIP2=OFF
-        -DARROW_WITH_RE2=OFF
-        -DARROW_WITH_UTF8PROC=OFF
-        -DFETCHCONTENT_SOURCE_DIR_THRIFT=${AH_THRIFT_SOURCE_DIR}
+        -DARROW_WITH_LZ4=ON
+        -DARROW_WITH_ZLIB=ON
+        -DARROW_WITH_ZSTD=ON
+        -DARROW_WITH_BROTLI=ON
+        -DARROW_WITH_BZ2=ON
+        # RE2 and utf8proc unlock the general Arrow string kernels.
+        -DARROW_WITH_RE2=ON
+        -DARROW_WITH_UTF8PROC=ON
         ${AH_ARROW_EXTRA_CMAKE_ARGS}
     BUILD_BYPRODUCTS
         "${AH_ARROW_SHARED_LIB}"

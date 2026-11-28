@@ -27,6 +27,21 @@ std::string statusMessage(const arrow::Status & status)
     return status.ToString();
 }
 
+parquet::Compression::type parquetCompression(Compression compression)
+{
+    switch (compression)
+    {
+        case Compression::Uncompressed: return parquet::Compression::UNCOMPRESSED;
+        case Compression::Snappy: return parquet::Compression::SNAPPY;
+        case Compression::Gzip: return parquet::Compression::GZIP;
+        case Compression::Brotli: return parquet::Compression::BROTLI;
+        case Compression::Zstd: return parquet::Compression::ZSTD;
+        case Compression::Lz4Raw: return parquet::Compression::LZ4;
+        case Compression::Lz4Hadoop: return parquet::Compression::LZ4_HADOOP;
+    }
+    throw std::runtime_error("unsupported ParquetRaw compression");
+}
+
 parquet::Type::type physicalType(Type type)
 {
     switch (type)
@@ -559,7 +574,8 @@ bool Reader::readRowGroup(int row_group, const std::vector<int> & columns, Batch
 std::string writeFile(
     const std::string & path,
     const std::vector<Field> & fields,
-    const std::vector<Batch> & batches)
+    const std::vector<Batch> & batches,
+    Compression compression)
 {
     try
     {
@@ -572,7 +588,7 @@ std::string writeFile(
 
         parquet::WriterProperties::Builder builder;
         builder.disable_dictionary();
-        builder.compression(parquet::Compression::UNCOMPRESSED);
+        builder.compression(parquetCompression(compression));
         auto properties = builder.build();
 
         auto output_result = arrow::io::FileOutputStream::Open(path);

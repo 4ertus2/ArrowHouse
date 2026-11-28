@@ -56,6 +56,20 @@ struct Batch
     std::vector<Column> columns;
 };
 
+/// Parquet page compression used by writeFile. Lz4Raw maps to the modern
+/// LZ4_RAW Parquet codec; Lz4Hadoop maps to the deprecated Hadoop-framed LZ4
+/// codec. Both are readable with ARROW_WITH_LZ4 enabled.
+enum class Compression
+{
+    Uncompressed,
+    Snappy,
+    Gzip,
+    Brotli,
+    Zstd,
+    Lz4Raw,
+    Lz4Hadoop,
+};
+
 class AH_PARQUET_RAW_API Reader
 {
 public:
@@ -85,7 +99,8 @@ private:
 AH_PARQUET_RAW_API std::string writeFile(
     const std::string & path,
     const std::vector<Field> & fields,
-    const std::vector<Batch> & row_groups);
+    const std::vector<Batch> & row_groups,
+    Compression compression = Compression::Uncompressed);
 
 } // namespace AH::ParquetRaw
 

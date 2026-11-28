@@ -20,6 +20,10 @@ if (AH_USE_NANOARROW)
   add_compile_definitions(AH_USE_NANOARROW=1)
 endif ()
 
+# Populate the ClickHouse-compatible contrib/<dep> source tree before any
+# target or include path refers to it.
+include(cmake/Dependencies.cmake)
+
 # Paths shared by the top-level build, ParquetBridge and the nano compute
 # bridge. The real Arrow variant sees only source-built real Arrow headers;
 # the shim variant sees only the nanoarrow-backed shim.
@@ -50,7 +54,7 @@ set(MUTED_ERRORS "-Wno-error=redundant-move -Wno-error=deprecated-declarations -
 set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -pipe -fno-omit-frame-pointer ${PEDANTIC} ${IGNORES}")
 set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -pipe -fno-omit-frame-pointer ${PEDANTIC} ${MUTED_ERRORS} ${IGNORES}")
 
-# nanoarrow is a required submodule in the shim build; never depend on a
+# nanoarrow is a required managed source in the shim build; never depend on a
 # host-installed copy.
 if (AH_USE_NANOARROW)
   set(NANOARROW_DEBUG_EXTRA_WARNINGS OFF CACHE BOOL "" FORCE)
@@ -152,3 +156,7 @@ add_executable(ut_clickbench_parquet tests/ut_clickbench_parquet.cpp)
 target_compile_definitions(ut_clickbench_parquet PRIVATE ARROWHOUSE_SOURCE_DIR="${ArrowHouse_SOURCE_DIR}")
 target_link_libraries(ut_clickbench_parquet arrowhouse ch_contrib::gtest)
 add_test(NAME clickbench_parquet COMMAND ut_clickbench_parquet)
+
+add_executable(ut_parquet_codecs tests/ut_parquet_codecs.cpp)
+target_link_libraries(ut_parquet_codecs arrowhouse ch_contrib::gtest)
+add_test(NAME parquet_codecs COMMAND ut_parquet_codecs)
