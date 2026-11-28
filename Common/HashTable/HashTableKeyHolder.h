@@ -1,10 +1,10 @@
-// The code in this file is based on original ClickHouse source code
-// which is licensed under Apache license v2.0
-// See: https://github.com/ClickHouse/ClickHouse/
-
 #pragma once
 
+#include <functional>
+
 #include <Common/Arena.h>
+#include <algorithm>
+#include <base/StringRef.h>
 
 /**
   * In some aggregation scenarios, when adding a key to the hash table, we
@@ -16,7 +16,7 @@
   * make a persistent copy of the key in each of the following cases:
   * 1) the aggregation method doesn't use temporary keys, so they're persistent
   *    from the start;
-  * 1) the key is already present in the hash table;
+  * 2) the key is already present in the hash table;
   * 3) that particular key is stored by value, e.g. a short StringRef key in
   *    StringHashMap.
   *
@@ -47,35 +47,28 @@
   * keys to Arena.
   */
 
-namespace AH
-{
-
 /**
   * Returns the key. Can return the temporary key initially.
   * After the call to keyHolderPersistKey(), must return the persistent key.
   */
 template <typename Key>
-inline Key & ALWAYS_INLINE keyHolderGetKey(Key && key)
-{
-    return key;
-}
+inline Key & ALWAYS_INLINE keyHolderGetKey(Key && key) { return key; }  /// NOLINT(bugprone-return-const-ref-from-parameter)
 
 /**
   * Make the key persistent. keyHolderGetKey() must return the persistent key
   * after this call.
   */
 template <typename Key>
-inline void ALWAYS_INLINE keyHolderPersistKey(Key &&)
-{
-}
+inline void ALWAYS_INLINE keyHolderPersistKey(Key &&) {}
 
 /**
   * Discard the key. Calling keyHolderGetKey() is ill-defined after this.
   */
 template <typename Key>
-inline void ALWAYS_INLINE keyHolderDiscardKey(Key &&)
+inline void ALWAYS_INLINE keyHolderDiscardKey(Key &&) {}
+
+namespace AH
 {
-}
 
 /**
   * ArenaKeyHolder is a key holder for hash tables that serializes a StringRef
@@ -87,16 +80,29 @@ struct ArenaKeyHolder
     Arena & pool;
 };
 
-inline StringRef & ALWAYS_INLINE keyHolderGetKey(AH::ArenaKeyHolder & holder) { return holder.key; }
+}
+
+inline AH::StringRef & ALWAYS_INLINE keyHolderGetKey(AH::ArenaKeyHolder & holder)
+{
+    return holder.key;
+}
 
 inline void ALWAYS_INLINE keyHolderPersistKey(AH::ArenaKeyHolder & holder)
 {
-    // Hash table shouldn't ask us to persist a zero key
-    assert(holder.key.size > 0);
+    // Normally, our hash table shouldn't ask to persist a zero key,
+    // but it can happened in the case of clearable hash table (ClearableHashSet, for example).
+    // The clearable hash table doesn't use zero storage and
+    // distinguishes empty keys by using cell version, not the value itself.
+    // So, when an empty StringRef is inserted in ClearableHashSet we'll get here key of zero size.
     holder.key.data = holder.pool.insert(holder.key.data, holder.key.size);
 }
 
-inline void ALWAYS_INLINE keyHolderDiscardKey(AH::ArenaKeyHolder &) { }
+inline void ALWAYS_INLINE keyHolderDiscardKey(AH::ArenaKeyHolder &)
+{
+}
+
+namespace AH
+{
 
 /** SerializedKeyHolder is a key holder for a StringRef key that is already
   * serialized to an Arena. The key must be the last allocation in this Arena,
@@ -108,16 +114,81 @@ struct SerializedKeyHolder
     Arena & pool;
 };
 
-inline StringRef & ALWAYS_INLINE keyHolderGetKey(AH::SerializedKeyHolder & holder) { return holder.key; }
+}
 
-inline void ALWAYS_INLINE keyHolderPersistKey(AH::SerializedKeyHolder &) { }
+inline AH::StringRef & ALWAYS_INLINE keyHolderGetKey(AH::SerializedKeyHolder & holder)
+{
+    return holder.key;
+}
+
+inline void ALWAYS_INLINE keyHolderPersistKey(AH::SerializedKeyHolder &)
+{
+}
 
 inline void ALWAYS_INLINE keyHolderDiscardKey(AH::SerializedKeyHolder & holder)
 {
     [[maybe_unused]] void * new_head = holder.pool.rollback(holder.key.size);
-    assert(new_head == holder.key.data);
+    chassert(new_head == holder.key.data);
     holder.key.data = nullptr;
     holder.key.size = 0;
 }
 
+#if 0
+namespace AH
+{
+
+/** ArenaPackedStringHolder is a key holder for a PackedStringRef key. Persisting copies
+  * the out-of-line payload (medium / large encodings) into the arena and rebases the
+  * packed pointer; small and empty keys are self-contained and need no persistence.
+  */
+struct ArenaPackedStringHolder
+{
+    PackedStringRef key;
+    Arena & pool;
+};
+
 }
+
+inline PackedStringRef & ALWAYS_INLINE keyHolderGetKey(AH::ArenaPackedStringHolder & holder)
+{
+    return holder.key;
+}
+
+inline void ALWAYS_INLINE keyHolderPersistKey(AH::ArenaPackedStringHolder & holder)
+{
+    if (holder.key.heapSize() == 0)
+        return;
+
+    if (holder.key.isMedium())
+    {
+        holder.key.setMediumPointer(holder.pool.insert(holder.key.getMediumPtr(), holder.key.getMediumSize()));
+    }
+    else
+    {
+        holder.key.setLargePointer(holder.pool.insert(holder.key.getLargePtr(), holder.key.getLargeSize()));
+    }
+}
+
+inline void ALWAYS_INLINE keyHolderDiscardKey(AH::ArenaPackedStringHolder &)
+{
+}
+
+#endif
+inline void keyPrefetch(const AH::StringRef key)
+{
+    const size_t cache_line_size = 64;
+    // Prefetch up to 4 cache lines.
+    const size_t max_prefetch = cache_line_size * 4;
+    const size_t n = std::min(key.size, max_prefetch);
+    const char * ptr = key.data;
+    const char * end = ptr + n;
+    for (; ptr < end; ptr += cache_line_size)
+    {
+        __builtin_prefetch(ptr);
+    }
+}
+template <typename CellType>
+concept CouldPrefetchKey = requires(CellType * cell)
+{
+    { keyPrefetch(cell->getKey()) };
+};

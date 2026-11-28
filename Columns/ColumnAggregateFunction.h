@@ -8,7 +8,7 @@
 #include <AggregateFunctions/IAggregateFunction.h>
 
 #include <ranges>
-#include <common/StringRef.h>
+#include <base/StringRef.h>
 
 namespace AH
 {

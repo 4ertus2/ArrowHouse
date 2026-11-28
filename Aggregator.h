@@ -6,7 +6,7 @@
 #include "arrow_clickhouse_types.h"
 
 #include <memory>
-#include <common/StringRef.h>
+#include <base/StringRef.h>
 
 #include <Columns/ColumnAggregateFunction.h>
 #include <Columns/ColumnsHashing.h>

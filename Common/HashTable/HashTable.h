@@ -1,34 +1,37 @@
-// The code in this file is based on original ClickHouse source code
-// which is licensed under Apache license v2.0
-// See: https://github.com/ClickHouse/ClickHouse/
-
 #pragma once
 
+#include <Core/Defines.h>
+#include <base/types.h>
+#include <Common/Exception.h>
+
+
+#include <Common/CacheLine.h>
+#include <Common/HashTable/HashTableAllocator.h>
+#include <Common/HashTable/HashTableKeyHolder.h>
+#include <Common/HashTable/Prefetching.h>
+
+#include <Common/noncopyable.h>
+
+#include <limits>
+#include <utility>
 #include <math.h>
 #include <string.h>
 
-#include <new>
-#include <utility>
-
-//#include <boost/noncopyable.hpp>
-
-#include <common/types.h>
-
-#include <Common/HashTable/HashTableAllocator.h>
-#include <Common/HashTable/HashTableKeyHolder.h>
-
 #ifdef DBMS_HASH_MAP_DEBUG_RESIZES
-#include <iomanip>
-#include <iostream>
+    #include <iostream>
+    #include <iomanip>
+    #include <Common/Stopwatch.h>
 #endif
 
 /** NOTE HashTable could only be used for memmoveable (position independent) types.
   * Example: std::string is not position independent in libstdc++ with C++11 ABI or in libc++.
-  * Also, key in hash table must be of type, that zero bytes is compared equals to zero key.
+  * Also, key in hash table must be of a type, such as that zero bytes is compared equals to zero key.
   */
+
 
 namespace AH
 {
+
 
 /** The state of the hash table that affects the properties of its cells.
   * Used as a template parameter.
@@ -52,25 +55,6 @@ struct HashTableNoState
 };
 
 
-/// These functions can be overloaded for custom types.
-namespace ZeroTraits
-{
-
-template <typename T>
-bool check(const T x)
-{
-    return x == T{};
-}
-
-template <typename T>
-void set(T & x)
-{
-    x = {};
-}
-
-}
-
-
 /** Numbers are compared bitwise.
   * Complex types are compared by operator== as usual (this is important if there are gaps).
   *
@@ -78,14 +62,29 @@ void set(T & x)
   * Otherwise the invariants in hash table probing do not met when NaNs are present.
   */
 template <typename T>
-inline bool bitEquals(T && a, T && b)
+inline ALWAYS_INLINE bool bitEquals(T a, T b)
 {
-    using RealT = std::decay_t<T>;
-
-    if constexpr (std::is_floating_point_v<RealT>)
-        return 0 == memcmp(&a, &b, sizeof(RealT)); /// Note that memcmp with constant size is compiler builtin.
+    if constexpr (is_floating_point<T>)
+        /// Note that memcmp with constant size is a compiler builtin.
+        return 0 == memcmp(&a, &b, sizeof(T)); /// NOLINT
     else
         return a == b;
+}
+
+
+/// These functions can be overloaded for custom types.
+namespace ZeroTraits
+{
+
+template <typename T>
+bool check(const T x)
+{
+    return bitEquals(x, T{});
+}
+
+template <typename T>
+void set(T & x) { x = T{}; }
+
 }
 
 
@@ -108,7 +107,7 @@ inline bool bitEquals(T && a, T && b)
   * 3) Hash tables that store the key and do not have a "mapped" value, e.g. the normal HashTable.
   *    GetKey returns the key, and GetMapped returns a zero void pointer. This simplifies generic
   *    code that works with mapped values: it can overload on the return type of GetMapped(), and
-  *    doesn't need other parameters. One example is insertSetMapped() function.
+  *    doesn't need other parameters. One example is Cell::setMapped() function.
   *
   * 4) Hash tables that store both the key and the "mapped" value, e.g. HashMap. Both GetKey and
   *    GetMapped are supported.
@@ -123,9 +122,7 @@ inline bool bitEquals(T && a, T && b)
   * VoidKey and VoidMapped may have specialized function overloads for generic code.
   */
 
-struct VoidKey
-{
-};
+struct VoidKey {};
 struct VoidMapped
 {
     template <typename T>
@@ -152,13 +149,10 @@ struct HashTableCell
 
     Key key;
 
-    HashTableCell() { }
+    HashTableCell() {} /// NOLINT
 
     /// Create a cell with the given key / key and value.
-    HashTableCell(const Key & key_, const State &)
-        : key(key_)
-    {
-    }
+    HashTableCell(const Key & key_, const State &) : key(key_) {}
 
     /// Get the key (externally).
     const Key & getKey() const { return key; }
@@ -166,15 +160,15 @@ struct HashTableCell
     const value_type & getValue() const { return key; }
 
     /// Get the key (internally).
-    static const Key & getKey(const value_type & value) { return value; }
+    static const Key & getKey(const value_type & value) { return value; }  /// NOLINT(bugprone-return-const-ref-from-parameter)
 
     /// Are the keys at the cells equal?
-    bool keyEquals(const Key & key_) const { return bitEquals(key, key_); }
-    bool keyEquals(const Key & key_, size_t /*hash_*/) const { return bitEquals(key, key_); }
-    bool keyEquals(const Key & key_, size_t /*hash_*/, const State & /*state*/) const { return bitEquals(key, key_); }
+    bool ALWAYS_INLINE keyEquals(const Key & key_) const { return bitEquals(key, key_); }
+    bool ALWAYS_INLINE keyEquals(const Key & key_, size_t /*hash_*/) const { return bitEquals(key, key_); }
+    bool ALWAYS_INLINE keyEquals(const Key & key_, size_t /*hash_*/, const State & /*state*/) const { return bitEquals(key, key_); }
 
     /// If the cell can remember the value of the hash function, then remember it.
-    void setHash(size_t /*hash_value*/) { }
+    void setHash(size_t /*hash_value*/) {}
 
     /// If the cell can store the hash value in itself, then return the stored value.
     /// It must be at least once calculated before.
@@ -194,40 +188,22 @@ struct HashTableCell
     static constexpr bool need_zero_value_storage = true;
 
     /// Set the mapped value, if any (for HashMap), to the corresponding `value`.
-    void setMapped(const value_type & /*value*/) { }
+    void setMapped(const value_type & /*value*/) {}
+
 #if 0
     /// Serialization, in binary and text form.
-    void write(DB::WriteBuffer & wb) const         { DB::writeBinary(key, wb); }
+    void write(DB::WriteBuffer & wb) const         { DB::writeBinaryLittleEndian(key, wb); }
     void writeText(DB::WriteBuffer & wb) const     { DB::writeDoubleQuoted(key, wb); }
 
     /// Deserialization, in binary and text form.
-    void read(DB::ReadBuffer & rb)        { DB::readBinary(key, rb); }
+    void read(DB::ReadBuffer & rb)        { DB::readBinaryLittleEndian(key, rb); }
     void readText(DB::ReadBuffer & rb)    { DB::readDoubleQuoted(key, rb); }
 #endif
-    /// When cell pointer is moved during erase, reinsert or resize operations
 
-    static constexpr bool need_to_notify_cell_during_move = false;
-
-    static void move(HashTableCell * /* old_location */, HashTableCell * /* new_location */) { }
 };
 
-/**
-  * A helper function for HashTable::insert() to set the "mapped" value.
-  * Overloaded on the mapped type, does nothing if it's VoidMapped.
-  */
-template <typename ValueType>
-void insertSetMapped(VoidMapped /* dest */, const ValueType & /* src */)
-{
-}
-
-template <typename MappedType, typename ValueType>
-void insertSetMapped(MappedType & dest, const ValueType & src)
-{
-    dest = src.second;
-}
-
-
 /** Determines the size of the hash table, and when and how much it should be resized.
+  * Has very small state (one UInt8) and useful for Set-s allocated in automatic memory (see uniqExact as an example).
   */
 template <size_t initial_size_degree = 8>
 struct HashTableGrower
@@ -240,40 +216,111 @@ struct HashTableGrower
     /// If collision resolution chains are contiguous, we can implement erase operation by moving the elements.
     static constexpr auto performs_linear_probing_with_single_step = true;
 
-    /// The size of the hash table in the cells.
-    size_t bufSize() const { return 1ULL << size_degree; }
+    static constexpr size_t max_size_degree = 23;
 
-    size_t maxFill() const { return 1ULL << (size_degree - 1); }
-    size_t mask() const { return bufSize() - 1; }
+    /// The size of the hash table in the cells.
+    size_t bufSize() const               { return 1ULL << size_degree; }
+
+    size_t maxFill() const               { return 1ULL << (size_degree - 1); }
+    size_t mask() const                  { return bufSize() - 1; }
 
     /// From the hash value, get the cell number in the hash table.
-    size_t place(size_t x) const { return x & mask(); }
+    size_t place(size_t x) const         { return x & mask(); }
 
     /// The next cell in the collision resolution chain.
-    size_t next(size_t pos) const
-    {
-        ++pos;
-        return pos & mask();
-    }
+    size_t next(size_t pos) const        { ++pos; return pos & mask(); }
 
     /// Whether the hash table is sufficiently full. You need to increase the size of the hash table, or remove something unnecessary from it.
-    bool overflow(size_t elems) const { return elems > maxFill(); }
+    bool overflow(size_t elems) const    { return elems > maxFill(); }
 
     /// Increase the size of the hash table.
-    void increaseSize() { size_degree += size_degree >= 23 ? 1 : 2; }
+    void increaseSize()
+    {
+        size_degree += size_degree >= max_size_degree ? 1 : 2;
+    }
 
     /// Set the buffer size by the number of elements in the hash table. Used when deserializing a hash table.
     void set(size_t num_elems)
     {
-        size_degree = num_elems <= 1
-            ? initial_size_degree
-            : ((initial_size_degree > static_cast<size_t>(log2(num_elems - 1)) + 2) ? initial_size_degree
-                                                                                    : (static_cast<size_t>(log2(num_elems - 1)) + 2));
+        if (num_elems <= 1)
+            size_degree = initial_size_degree;
+        else if (initial_size_degree > static_cast<size_t>(log2(num_elems - 1)) + 2)
+            size_degree = initial_size_degree;
+        else
+            size_degree = static_cast<UInt8>(static_cast<size_t>(log2(num_elems - 1)) + 2);
     }
 
-    void setBufSize(size_t buf_size_) { size_degree = static_cast<size_t>(log2(buf_size_ - 1) + 1); }
+    void setBufSize(size_t buf_size_)
+    {
+        size_degree = static_cast<UInt8>(static_cast<size_t>(log2(buf_size_ - 1) + 1));
+    }
 };
 
+/** Determines the size of the hash table, and when and how much it should be resized.
+  * This structure is aligned to cache line boundary and also occupies it all.
+  * Precalculates some values to speed up lookups and insertion into the HashTable (and thus has bigger memory footprint than HashTableGrower).
+  * This grower assume 0.5 load factor
+  */
+template <size_t initial_size_degree = 8>
+class alignas(AH::CH_CACHE_LINE_SIZE) HashTableGrowerWithPrecalculation
+{
+    /// The state of this structure is enough to get the buffer size of the hash table.
+
+    UInt8 size_degree = initial_size_degree;
+    size_t precalculated_mask = (1ULL << initial_size_degree) - 1;
+    size_t precalculated_max_fill = 1ULL << (initial_size_degree - 1);
+    static constexpr size_t max_size_degree = 23;
+
+public:
+    UInt8 sizeDegree() const { return size_degree; }
+
+    void increaseSizeDegree(UInt8 delta)
+    {
+        size_degree += delta;
+        precalculated_mask = (1ULL << size_degree) - 1;
+        precalculated_max_fill = 1ULL << (size_degree - 1);
+    }
+
+    static constexpr auto initial_count = 1ULL << initial_size_degree;
+
+    /// If collision resolution chains are contiguous, we can implement erase operation by moving the elements.
+    static constexpr auto performs_linear_probing_with_single_step = true;
+
+    /// The size of the hash table in the cells.
+    size_t bufSize() const { return 1ULL << size_degree; }
+
+    /// From the hash value, get the cell number in the hash table.
+    size_t place(size_t x) const { return x & precalculated_mask; }
+
+    /// The next cell in the collision resolution chain.
+    size_t next(size_t pos) const { return (pos + 1) & precalculated_mask; }
+
+    /// Whether the hash table is sufficiently full. You need to increase the size of the hash table, or remove something unnecessary from it.
+    bool overflow(size_t elems) const { return elems > precalculated_max_fill; }
+
+    /// Increase the size of the hash table.
+    void increaseSize() { increaseSizeDegree(size_degree >= max_size_degree ? 1 : 2); }
+
+    /// Set the buffer size by the number of elements in the hash table. Used when deserializing a hash table.
+    void set(size_t num_elems)
+    {
+        if (num_elems <= 1)
+            size_degree = initial_size_degree;
+        else if (initial_size_degree > static_cast<size_t>(log2(num_elems - 1)) + 2)
+            size_degree = initial_size_degree;
+        else
+            size_degree = static_cast<UInt8>(log2(num_elems - 1)) + 2;
+        increaseSizeDegree(0);
+    }
+
+    void setBufSize(size_t buf_size_)
+    {
+        size_degree = static_cast<UInt8>(log2(buf_size_ - 1) + 1);
+        increaseSizeDegree(0);
+    }
+};
+
+static_assert(sizeof(HashTableGrowerWithPrecalculation<>) == AH::CH_CACHE_LINE_SIZE);
 
 /** When used as a Grower, it turns a hash table into something like a lookup table.
   * It remains non-optimal - the cells store the keys.
@@ -287,15 +334,15 @@ struct HashTableFixedGrower
 
     static constexpr auto performs_linear_probing_with_single_step = true;
 
-    size_t bufSize() const { return 1ULL << key_bits; }
-    size_t place(size_t x) const { return x; }
-    /// You could write __builtin_unreachable(), but the compiler does not optimize everything, and it turns out less efficiently.
-    size_t next(size_t pos) const { return pos + 1; }
+    size_t bufSize() const               { return 1ULL << key_bits; }
+    size_t place(size_t x) const         { return x; }
+    /// You could write UNREACHABLE(), but the compiler does not optimize everything, and it turns out less efficiently.
+    size_t next(size_t pos) const        { return pos + 1; }
     bool overflow(size_t /*elems*/) const { return false; }
 
-    void increaseSize() { __builtin_unreachable(); }
-    void set(size_t /*num_elems*/) { }
-    void setBufSize(size_t /*buf_size_*/) { }
+    void increaseSize() { UNREACHABLE(); }
+    void set(size_t /*num_elems*/) {}
+    void setBufSize(size_t /*buf_size_*/) {}
 };
 
 
@@ -304,11 +351,11 @@ template <bool need_zero_value_storage, typename Cell>
 struct ZeroValueStorage;
 
 template <typename Cell>
-struct ZeroValueStorage<true, Cell> //-V730
+struct ZeroValueStorage<true, Cell> // NOLINT(cppcoreguidelines-pro-type-member-init,hicpp-member-init) - `zero_value_storage` is raw storage for placement new, only written when `has_zero` becomes true
 {
 private:
     bool has_zero = false;
-    std::aligned_storage_t<sizeof(Cell), alignof(Cell)> zero_value_storage; /// Storage of element with zero key.
+    alignas(Cell) std::byte zero_value_storage[sizeof(Cell)];
 
 public:
     bool hasZero() const { return has_zero; }
@@ -325,63 +372,42 @@ public:
         zeroValue()->~Cell();
     }
 
-    Cell * zeroValue() { return std::launder(reinterpret_cast<Cell *>(&zero_value_storage)); }
-    const Cell * zeroValue() const { return std::launder(reinterpret_cast<const Cell *>(&zero_value_storage)); }
+    void clearHasZeroFlag()
+    {
+        has_zero = false;
+    }
+
+    Cell * zeroValue()             { return std::launder(reinterpret_cast<Cell*>(&zero_value_storage)); }
+    const Cell * zeroValue() const { return std::launder(reinterpret_cast<const Cell*>(&zero_value_storage)); }
 };
 
 template <typename Cell>
 struct ZeroValueStorage<false, Cell>
 {
     bool hasZero() const { return false; }
-    void setHasZero() { throw std::runtime_error("HashTable: logical error"); }
-    void clearHasZero() { }
+    void setHasZero() { throw AH::Exception(AH::ErrorCodes::LOGICAL_ERROR, "HashTable: logical error"); }
+    void clearHasZero() {}
+    void clearHasZeroFlag() {}
 
-    Cell * zeroValue() { return nullptr; }
+    Cell * zeroValue()             { return nullptr; }
     const Cell * zeroValue() const { return nullptr; }
 };
 
-
-template <bool enable, typename Allocator, typename Cell>
-struct AllocatorBufferDeleter;
-
-template <typename Allocator, typename Cell>
-struct AllocatorBufferDeleter<false, Allocator, Cell>
-{
-    AllocatorBufferDeleter(Allocator &, size_t) { }
-
-    void operator()(Cell *) const { }
-};
-
-template <typename Allocator, typename Cell>
-struct AllocatorBufferDeleter<true, Allocator, Cell>
-{
-    AllocatorBufferDeleter(Allocator & allocator_, size_t size_)
-        : allocator(allocator_)
-        , size(size_)
-    {
-    }
-
-    void operator()(Cell * buffer) const { allocator.free(buffer, size); }
-
-    Allocator & allocator;
-    size_t size;
-};
-
-
 // The HashTable
 template <typename Key, typename Cell, typename Hash, typename Grower, typename Allocator>
-class HashTable :
-    //private boost::noncopyable,
-    protected Hash,
-    protected Allocator,
-    protected Cell::State,
-    protected ZeroValueStorage<Cell::need_zero_value_storage, Cell> /// empty base optimization
+class HashTable : private noncopyable,
+                  protected Hash,
+                  protected Allocator,
+                  protected Cell::State,
+                  public ZeroValueStorage<Cell::need_zero_value_storage, Cell> /// empty base optimization
 {
 public:
     // If we use an allocator with inline memory, check that the initial
     // size of the hash table is in sync with the amount of this memory.
-    static constexpr size_t initial_buffer_bytes = Grower::initial_count * sizeof(Cell);
-    static_assert(allocatorInitialBytes<Allocator> == 0 || allocatorInitialBytes<Allocator> == initial_buffer_bytes);
+    static constexpr size_t initial_buffer_bytes
+        = Grower::initial_count * sizeof(Cell);
+    static_assert(allocatorInitialBytes<Allocator> == 0
+        || allocatorInitialBytes<Allocator> == initial_buffer_bytes);
 
 protected:
     friend class const_iterator;
@@ -400,8 +426,8 @@ protected:
     using HashValue = size_t;
     using Self = HashTable;
 
-    size_t m_size = 0; /// Amount of elements
-    Cell * buf; /// A piece of memory for all elements except the element with zero key.
+    size_t m_size = 0;        /// Amount of elements
+    Cell * buf;               /// A piece of memory for all elements except the element with zero key.
     Grower grower;
 
 #ifdef DBMS_HASH_MAP_COUNT_COLLISIONS
@@ -437,9 +463,21 @@ protected:
         return place_value;
     }
 
+    static size_t allocCheckOverflow(size_t buffer_size)
+    {
+        size_t size = 0;
+        if (common::mulOverflow(buffer_size, sizeof(Cell), size))
+            throw AH::Exception(
+                AH::ErrorCodes::CANNOT_ALLOCATE_MEMORY,
+                "Integer overflow trying to allocate memory for HashTable. Trying to allocate {} cells of {} bytes each",
+                buffer_size, sizeof(Cell));
+
+        return size;
+    }
+
     void alloc(const Grower & new_grower)
     {
-        buf = reinterpret_cast<Cell *>(Allocator::alloc(new_grower.bufSize() * sizeof(Cell)));
+        buf = reinterpret_cast<Cell *>(Allocator::alloc(allocCheckOverflow(new_grower.bufSize())));
         grower = new_grower;
     }
 
@@ -484,62 +522,39 @@ protected:
             new_grower.increaseSize();
 
         /// Expand the space.
-
         size_t old_buffer_size = getBufferSizeInBytes();
-
-        /** If cell required to be notified during move we need to temporary keep old buffer
-         * because realloc does not quarantee for reallocated buffer to have same base address
-         */
-        using Deleter = AllocatorBufferDeleter<Cell::need_to_notify_cell_during_move, Allocator, Cell>;
-        Deleter buffer_deleter(*this, old_buffer_size);
-        std::unique_ptr<Cell, Deleter> old_buffer(buf, buffer_deleter);
-
-        if constexpr (Cell::need_to_notify_cell_during_move)
-        {
-            buf = reinterpret_cast<Cell *>(Allocator::alloc(new_grower.bufSize() * sizeof(Cell)));
-            memcpy(reinterpret_cast<void *>(buf), reinterpret_cast<const void *>(old_buffer.get()), old_buffer_size);
-        }
-        else
-            buf = reinterpret_cast<Cell *>(Allocator::realloc(buf, old_buffer_size, new_grower.bufSize() * sizeof(Cell)));
-
+        buf = reinterpret_cast<Cell *>(Allocator::realloc(buf, old_buffer_size, allocCheckOverflow(new_grower.bufSize())));
         grower = new_grower;
 
-        /** Now some items may need to be moved to a new location.
-          * The element can stay in place, or move to a new location "on the right",
-          *  or move to the left of the collision resolution chain, because the elements to the left of it have been moved to the new "right" location.
-          */
-        size_t i = 0;
-        for (; i < old_size; ++i)
-            if (!buf[i].isZero(*this))
-            {
-                size_t updated_place_value = reinsert(buf[i], buf[i].getHash(*this));
-
-                if constexpr (Cell::need_to_notify_cell_during_move)
-                    Cell::move(&(old_buffer.get())[i], &buf[updated_place_value]);
-            }
-
-        /** There is also a special case:
-          *    if the element was to be at the end of the old buffer,                  [        x]
-          *    but is at the beginning because of the collision resolution chain,      [o       x]
-          *    then after resizing, it will first be out of place again,               [        xo        ]
-          *    and in order to transfer it where necessary,
-          *    after transferring all the elements from the old halves you need to     [         o   x    ]
-          *    process tail from the collision resolution chain immediately after it   [        o    x    ]
-          */
-        size_t new_size = grower.bufSize();
-        for (; i < new_size && !buf[i].isZero(*this); ++i)
+        if (!empty())
         {
-            size_t updated_place_value = reinsert(buf[i], buf[i].getHash(*this));
+            /** Now some items may need to be moved to a new location.
+              * The element can stay in place, or move to a new location "on the right",
+              *  or move to the left of the collision resolution chain, because the elements to the left of it have been moved to the new "right" location.
+              */
+            size_t i = 0;
+            for (; i < old_size; ++i)
+                if (!buf[i].isZero(*this))
+                    reinsert(buf[i], buf[i].getHash(*this));
 
-            if constexpr (Cell::need_to_notify_cell_during_move)
-                if (&buf[i] != &buf[updated_place_value])
-                    Cell::move(&buf[i], &buf[updated_place_value]);
+            /** There is also a special case:
+              *    if the element was to be at the end of the old buffer,                  [        x]
+              *    but is at the beginning because of the collision resolution chain,      [o       x]
+              *    then after resizing, it will first be out of place again,               [        xo        ]
+              *    and in order to transfer it where necessary,
+              *    after transferring all the elements from the old halves you need to     [         o   x    ]
+              *    process tail from the collision resolution chain immediately after it   [        o    x    ]
+              */
+            size_t new_size = grower.bufSize();
+            for (; i < new_size && !buf[i].isZero(*this); ++i)
+                reinsert(buf[i], buf[i].getHash(*this));
         }
 
 #ifdef DBMS_HASH_MAP_DEBUG_RESIZES
         watch.stop();
-        std::cerr << std::fixed << std::setprecision(3) << "Resize from " << old_size << " to " << grower.bufSize() << " took "
-                  << watch.elapsedSeconds() << " sec." << std::endl;
+        std::cerr << std::fixed << std::setprecision(3)
+            << "Resize from " << old_size << " to " << grower.bufSize() << " took " << watch.elapsedSeconds() << " sec."
+            << std::endl;
 #endif
     }
 
@@ -547,28 +562,25 @@ protected:
     /** Paste into the new buffer the value that was in the old buffer.
       * Used when increasing the buffer size.
       */
-    size_t reinsert(Cell & x, size_t hash_value)
+    void reinsert(Cell & x, size_t hash_value)
     {
         size_t place_value = grower.place(hash_value);
 
         /// If the element is in its place.
         if (&x == &buf[place_value])
-            return place_value;
+            return;
 
         /// Compute a new location, taking into account the collision resolution chain.
         place_value = findCell(Cell::getKey(x.getValue()), hash_value, place_value);
 
         /// If the item remains in its place in the old collision resolution chain.
         if (!buf[place_value].isZero(*this))
-            return place_value;
+            return;
 
         /// Copy to a new location and zero the old one.
         x.setHash(hash_value);
-        memcpy(static_cast<void *>(&buf[place_value]), &x, sizeof(x));
+        memcpy(static_cast<void*>(&buf[place_value]), &x, sizeof(x)); /// NOLINT(bugprone-undefined-memory-manipulation)
         x.setZero();
-
-        /// Then the elements that previously were in collision with this can move to the old place.
-        return place_value;
     }
 
 
@@ -576,23 +588,131 @@ protected:
     {
         if (!std::is_trivially_destructible_v<Cell>)
         {
-            for (iterator it = begin(), it_end = end(); it != it_end; ++it)
+            for (iterator it = begin(), it_end = end(); it != it_end;)
             {
-                it.ptr->~Cell();
-                /// In case of poison_in_dtor=1 it will be poisoned,
-                /// but it maybe used later, during iteration.
-                ///
-                /// NOTE, that technically this is UB [1], but OK for now.
-                ///
-                ///   [1]: https://github.com/google/sanitizers/issues/854#issuecomment-329661378
-                //__msan_unpoison(it.ptr, sizeof(*it.ptr));
+                auto ptr = it.ptr;
+                ++it;
+                ptr->~Cell();
             }
+
+            /// Everything had been destroyed in the loop above, reset the flag
+            /// only, without calling destructor.
+            this->clearHasZeroFlag();
+        }
+        else
+        {
+            /// NOTE: it is OK to call dtor for trivially destructible type
+            /// even the object hadn't been initialized, so no need to has
+            /// hasZero() check.
+            this->clearHasZero();
         }
     }
 
+    // Prefetching keys will reduce cache misses and improve performance.
+    // Maybe reusing iterator_base is better
+    template <typename Derived, bool is_const>
+    class prefetching_iterator_base
+    {
+        using Container = std::conditional_t<is_const, const Self, Self>;
+        using cell_type = std::conditional_t<is_const, const Cell, Cell>;
+        Container * container;
+        cell_type * ptr;
+        cell_type * prefetch_ptr = nullptr;
+        AH::PrefetchingHelper prefetching;
+        size_t prefetch_ahead = 2;
+        size_t prefetched_count = 0;
+        size_t iter_count = 0;
+
+        friend class HashTable;
+
+    public:
+        prefetching_iterator_base() {} /// NOLINT
+        prefetching_iterator_base(Container * container_, cell_type * ptr_) : container(container_), ptr(ptr_) {}
+
+        bool operator== (const prefetching_iterator_base & rhs) const { return ptr == rhs.ptr; }
+        bool operator!= (const prefetching_iterator_base & rhs) const { return ptr != rhs.ptr; }
+
+        Derived & operator++()
+        {
+            if (ptr->isZero(*container)) [[unlikely]]
+            {
+                ptr = container->buf;
+                prefetch_ptr = ptr;
+            }
+            else if (!prefetch_ptr) [[unlikely]]
+            {
+                ++ptr;
+                prefetch_ptr = ptr;
+            }
+            else
+                ++ptr;
+
+            prefetch();
+
+            /// Skip empty cells in the main buffer.
+            auto * buf_end = container->buf + container->grower.bufSize();
+            while (ptr < buf_end && ptr->isZero(*container))
+                ++ptr;
+
+            if (prefetched_count > 0)
+                prefetched_count--;
+            return static_cast<Derived &>(*this);
+        }
+
+        auto & operator* () const { return *ptr; }
+        auto * operator->() const { return ptr; }
+        operator Cell * () const { return nullptr; } /// NOLINT
+
+    private:
+
+        void prefetch()
+        {
+            static_assert(CouldPrefetchKey<cell_type>);
+            auto * buf_end = container->buf + container->grower.bufSize();
+            iter_count++;
+            if (prefetch_ptr < buf_end && prefetched_count < prefetch_ahead) [[likely]]
+            {
+                if (iter_count == AH::PrefetchingHelper::iterationsToMeasure()) [[unlikely]]
+                    prefetch_ahead = prefetching.calcPrefetchLookAhead();
+                auto n = prefetch_ahead - prefetched_count;
+                cell_type * last_ptr = nullptr;
+                for (size_t i = 0; i < n; ++i)
+                {
+                    while (prefetch_ptr < buf_end && prefetch_ptr->isZero(*container))
+                        ++prefetch_ptr;
+
+                    if (prefetch_ptr < buf_end) [[likely]]
+                    {
+                        last_ptr = prefetch_ptr;
+                        prefetch_ptr++;
+                        prefetched_count++;
+                    }
+                    else
+                        break;
+                }
+
+                if (last_ptr) [[likely]]
+                    keyPrefetch(last_ptr->getKey());
+            }
+        }
+    };
+
+    class const_prefetching_iterator
+        : public prefetching_iterator_base<const const_prefetching_iterator, true>
+    {
+    public:
+        using prefetching_iterator_base<const const_prefetching_iterator, true>::prefetching_iterator_base;
+    };
+
+    class prefetching_iterator
+        : public prefetching_iterator_base<prefetching_iterator, false>
+    {
+    public:
+        using prefetching_iterator_base<prefetching_iterator, false>::prefetching_iterator_base;
+    };
 
     template <typename Derived, bool is_const>
-    class iterator_base
+    class iterator_base /// NOLINT
     {
         using Container = std::conditional_t<is_const, const Self, Self>;
         using cell_type = std::conditional_t<is_const, const Cell, Cell>;
@@ -603,15 +723,11 @@ protected:
         friend class HashTable;
 
     public:
-        iterator_base() { }
-        iterator_base(Container * container_, cell_type * ptr_)
-            : container(container_)
-            , ptr(ptr_)
-        {
-        }
+        iterator_base() {} /// NOLINT
+        iterator_base(Container * container_, cell_type * ptr_) : container(container_), ptr(ptr_) {}
 
-        bool operator==(const iterator_base & rhs) const { return ptr == rhs.ptr; }
-        bool operator!=(const iterator_base & rhs) const { return ptr != rhs.ptr; }
+        bool operator== (const iterator_base & rhs) const { return ptr == rhs.ptr; }
+        bool operator!= (const iterator_base & rhs) const { return ptr != rhs.ptr; }
 
         Derived & operator++()
         {
@@ -622,14 +738,13 @@ protected:
                 ++ptr;
 
             /// Skip empty cells in the main buffer.
-            auto buf_end = container->buf + container->grower.bufSize();
+            auto * buf_end = container->buf + container->grower.bufSize();
             while (ptr < buf_end && ptr->isZero(*container))
                 ++ptr;
-
             return static_cast<Derived &>(*this);
         }
 
-        auto & operator*() const { return *ptr; }
+        auto & operator* () const { return *ptr; }
         auto * operator->() const { return ptr; }
 
         auto getPtr() const { return ptr; }
@@ -655,12 +770,13 @@ protected:
           * compatibility with std find(). Unfortunately, now is not the time to
           * do this.
           */
-        operator Cell *() const { return nullptr; }
+        operator Cell * () const { return nullptr; } /// NOLINT
     };
 
 
 public:
     using key_type = Key;
+    using grower_type = Grower;
     using mapped_type = typename Cell::mapped_type;
     using value_type = typename Cell::value_type;
     using cell_type = Cell;
@@ -678,7 +794,15 @@ public:
         alloc(grower);
     }
 
-    HashTable(size_t reserve_for_num_elements)
+    explicit HashTable(const Grower & grower_)
+        : grower(grower_)
+    {
+        if (Cell::need_zero_value_storage)
+            this->zeroValue()->setZero();
+        alloc(grower);
+    }
+
+    HashTable(size_t reserve_for_num_elements) /// NOLINT
     {
         if (Cell::need_zero_value_storage)
             this->zeroValue()->setZero();
@@ -686,7 +810,7 @@ public:
         alloc(grower);
     }
 
-    HashTable(HashTable && rhs)
+    HashTable(HashTable && rhs) noexcept
         : buf(nullptr)
     {
         *this = std::move(rhs);
@@ -698,7 +822,7 @@ public:
         free();
     }
 
-    HashTable & operator=(HashTable && rhs)
+    HashTable & operator=(HashTable && rhs) noexcept
     {
         destroyElements();
         free();
@@ -707,18 +831,45 @@ public:
         std::swap(m_size, rhs.m_size);
         std::swap(grower, rhs.grower);
 
-        Hash::operator=(std::move(rhs));
-        Allocator::operator=(std::move(rhs));
-        Cell::State::operator=(std::move(rhs));
-        ZeroValueStorage<Cell::need_zero_value_storage, Cell>::operator=(std::move(rhs));
+        Hash::operator=(std::move(rhs)); ///NOLINT
+        Allocator::operator=(std::move(rhs)); ///NOLINT
+        Cell::State::operator=(std::move(rhs)); ///NOLINT
+        ZeroValueStorage<Cell::need_zero_value_storage, Cell>::operator=(std::move(rhs)); ///NOLINT
 
         return *this;
     }
+
+    HashTable & operator=(const HashTable & rhs)
+    {
+        if (this == &rhs)
+            return *this;
+
+        size_t new_buffer_size = rhs.getBufferSizeInBytes();
+        size_t old_buffer_size = getBufferSizeInBytes();
+        destroyElements();
+        if (new_buffer_size != old_buffer_size)
+        {
+            free();
+            buf = reinterpret_cast<Cell *>(Allocator::alloc(new_buffer_size));
+        }
+
+        grower = rhs.grower;
+        m_size = rhs.m_size;
+        static_assert(std::is_trivially_copyable_v<Cell>);
+        std::memcpy(buf, rhs.buf, new_buffer_size);
+
+        Hash::operator=(rhs);
+        Cell::State::operator=(rhs);
+        ZeroValueStorage<Cell::need_zero_value_storage, Cell>::operator=(rhs);
+
+        return *this;
+    }
+
 #if 0
     class Reader final : private Cell::State
     {
     public:
-        Reader(DB::ReadBuffer & in_)
+        explicit Reader(AH::ReadBuffer & in_)
             : in(in_)
         {
         }
@@ -731,7 +882,7 @@ public:
             if (!is_initialized)
             {
                 Cell::State::read(in);
-                DB::readVarUInt(size, in);
+                AH::readVarUInt(size, in);
                 is_initialized = true;
             }
 
@@ -747,87 +898,103 @@ public:
             return true;
         }
 
-        inline const value_type & get() const
+        const value_type & get() const
         {
             if (!is_initialized || is_eof)
-                throw DB::Exception("No available data");
+                throw AH::Exception(AH::ErrorCodes::NO_AVAILABLE_DATA, "No available data");
 
             return cell.getValue();
         }
 
     private:
-        DB::ReadBuffer & in;
-        Cell cell;
+        AH::ReadBuffer & in;
+        Cell cell{};
         size_t read_count = 0;
         size_t size = 0;
         bool is_eof = false;
         bool is_initialized = false;
     };
-#endif
 
-    class iterator : public iterator_base<iterator, false>
+#endif
+    class iterator : public iterator_base<iterator, false> /// NOLINT
     {
     public:
         using iterator_base<iterator, false>::iterator_base;
     };
 
-    class const_iterator : public iterator_base<const_iterator, true>
+    class const_iterator : public iterator_base<const_iterator, true> /// NOLINT
     {
     public:
         using iterator_base<const_iterator, true>::iterator_base;
     };
 
 
-    const_iterator begin() const
+    template <bool prefetch = false>
+    auto begin() const
     {
+        using ConstIterator = std::conditional_t<prefetch && CouldPrefetchKey<cell_type>, const_prefetching_iterator, const_iterator>;
         if (!buf)
-            return end();
+            return end<prefetch>();
 
         if (this->hasZero())
-            return iteratorToZero();
+            return ConstIterator(this, this->zeroValue());
 
         const Cell * ptr = buf;
         auto buf_end = buf + grower.bufSize();
         while (ptr < buf_end && ptr->isZero(*this))
             ++ptr;
 
-        return const_iterator(this, ptr);
+        return ConstIterator(this, ptr);
     }
 
-    const_iterator cbegin() const { return begin(); }
+    template <bool prefetch = false>
+    auto cbegin() const { return begin<prefetch>(); }
 
-    iterator begin()
+    template <bool prefetch = false>
+    auto begin()
     {
+        using Iterator = std::conditional_t<prefetch && CouldPrefetchKey<cell_type>, prefetching_iterator, iterator>;
         if (!buf)
-            return end();
+            return end<prefetch>();
 
         if (this->hasZero())
-            return iteratorToZero();
+            return Iterator(this, this->zeroValue());
 
         Cell * ptr = buf;
-        auto buf_end = buf + grower.bufSize();
+        auto * buf_end = buf + grower.bufSize();
         while (ptr < buf_end && ptr->isZero(*this))
             ++ptr;
 
-        return iterator(this, ptr);
+        return Iterator(this, ptr);
     }
 
-    const_iterator end() const
+    template <bool prefetch = false>
+    auto end() const
     {
+        using ConstIterator = std::conditional_t<prefetch && CouldPrefetchKey<cell_type>, const_prefetching_iterator, const_iterator>;
         /// Avoid UBSan warning about adding zero to nullptr. It is valid in C++20 (and earlier) but not valid in C.
-        return const_iterator(this, buf ? buf + grower.bufSize() : buf);
+        return ConstIterator(this, buf ? buf + grower.bufSize() : buf);
     }
 
-    const_iterator cend() const { return end(); }
+    template <bool prefetch = false>
+    auto cend() const
+    {
+        return end<prefetch>();
+    }
 
-    iterator end() { return iterator(this, buf ? buf + grower.bufSize() : buf); }
+    template <bool prefetch = false>
+    auto end()
+    {
+        using Iterator = std::conditional_t<prefetch && CouldPrefetchKey<cell_type>, prefetching_iterator, iterator>;
+        return Iterator(this, buf ? buf + grower.bufSize() : buf);
+    }
 
 
 protected:
     const_iterator iteratorTo(const Cell * ptr) const { return const_iterator(this, ptr); }
-    iterator iteratorTo(Cell * ptr) { return iterator(this, ptr); }
-    const_iterator iteratorToZero() const { return iteratorTo(this->zeroValue()); }
-    iterator iteratorToZero() { return iteratorTo(this->zeroValue()); }
+    iterator iteratorTo(Cell * ptr)                   { return iterator(this, ptr); }
+    const_iterator iteratorToZero() const             { return iteratorTo(this->zeroValue()); }
+    iterator iteratorToZero()                         { return iteratorTo(this->zeroValue()); }
 
 
     /// If the key is zero, insert it into a special place and return true.
@@ -836,10 +1003,10 @@ protected:
     bool ALWAYS_INLINE emplaceIfZero(const Key & x, LookupResult & it, bool & inserted, size_t hash_value)
     {
         /// If it is claimed that the zero key can not be inserted into the table.
-        if (!Cell::need_zero_value_storage)
+        if constexpr (!Cell::need_zero_value_storage)
             return false;
 
-        if (Cell::isZero(x, *this))
+        if (unlikely(Cell::isZero(x, *this)))
         {
             it = this->zeroValue();
 
@@ -860,8 +1027,8 @@ protected:
     }
 
     template <typename KeyHolder>
-    void ALWAYS_INLINE
-    emplaceNonZeroImpl(size_t place_value, KeyHolder && key_holder, LookupResult & it, bool & inserted, size_t hash_value)
+    void ALWAYS_INLINE emplaceNonZeroImpl(size_t place_value, KeyHolder && key_holder,
+                                          LookupResult & it, bool & inserted, size_t hash_value)
     {
         it = &buf[place_value];
 
@@ -901,23 +1068,43 @@ protected:
 
             // The hash table was rehashed, so we have to re-find the key.
             size_t new_place = findCell(key, hash_value, grower.place(hash_value));
-            assert(!buf[new_place].isZero(*this));
+            chassert(!buf[new_place].isZero(*this));
             it = &buf[new_place];
         }
     }
 
     /// Only for non-zero keys. Find the right place, insert the key there, if it does not already exist. Set iterator to the cell in output parameter.
     template <typename KeyHolder>
-    void ALWAYS_INLINE emplaceNonZero(KeyHolder && key_holder, LookupResult & it, bool & inserted, size_t hash_value)
+    void ALWAYS_INLINE emplaceNonZero(KeyHolder && key_holder, LookupResult & it,
+                                      bool & inserted, size_t hash_value)
     {
         const auto & key = keyHolderGetKey(key_holder);
         size_t place_value = findCell(key, hash_value, grower.place(hash_value));
         emplaceNonZeroImpl(place_value, key_holder, it, inserted, hash_value);
     }
 
-
 public:
-    void reserve(size_t num_elements) { resize(num_elements); }
+    void ALWAYS_INLINE prefetchByHash(size_t hash_key) const
+    {
+        const auto place = grower.place(hash_key);
+        __builtin_prefetch(&buf[place]);
+    }
+
+    bool ALWAYS_INLINE isEmptyCell(size_t hash_key) const
+    {
+        const auto place = grower.place(hash_key);
+        return buf[place].isZero(*this);
+    }
+
+    /// A reservation of zero must be a no-op: the parameterless `resize` below is the
+    /// grow-one-step primitive, so forwarding zero would double the buffer instead. Repeated
+    /// zero reservations (e.g. `reserve(size() + additional)` with both terms zero) would then
+    /// grow an empty table without bound.
+    void reserve(size_t num_elements)
+    {
+        if (num_elements)
+            resize(num_elements);
+    }
 
     /// Insert a value. In the case of any more complex values, it is better to use the `emplace` function.
     std::pair<LookupResult, bool> ALWAYS_INLINE insert(const value_type & x)
@@ -926,25 +1113,47 @@ public:
 
         size_t hash_value = hash(Cell::getKey(x));
         if (!emplaceIfZero(Cell::getKey(x), res.first, res.second, hash_value))
+        {
             emplaceNonZero(Cell::getKey(x), res.first, res.second, hash_value);
+        }
 
         if (res.second)
-            insertSetMapped(res.first->getMapped(), x);
+            res.first->setMapped(x);
 
         return res;
     }
 
-
-    /// Reinsert node pointed to by iterator
-    void ALWAYS_INLINE reinsert(iterator & it, size_t hash_value)
+    std::pair<LookupResult, bool> ALWAYS_INLINE insert(const Cell & cell)
     {
-        size_t place_value = reinsert(*it.getPtr(), hash_value);
+        std::pair<LookupResult, bool> res;
+        auto hash = cell.getHash(*this);
+        const value_type & x = cell.getValue();
+        const Key & key = cell.getKey();
 
-        if constexpr (Cell::need_to_notify_cell_during_move)
-            if (it.getPtr() != &buf[place_value])
-                Cell::move(it.getPtr(), &buf[place_value]);
+        if (!emplaceIfZero(key, res.first, res.second, hash))
+        {
+            emplaceNonZero(key, res.first, res.second, hash);
+        }
+
+        if (res.second)
+            res.first->setMapped(x);
+
+        return res;
     }
 
+    /// Reinsert node pointed to by iterator
+    void ALWAYS_INLINE reinsert(iterator & it, size_t hash_value) { reinsert(*it.getPtr(), hash_value); }
+
+    template <typename KeyHolder>
+    void ALWAYS_INLINE prefetch(KeyHolder && key_holder) const
+    {
+        const auto & key = keyHolderGetKey(key_holder);
+        const auto key_hash = hash(key);
+        prefetchByHash(key_hash);
+        /// Release any temporary key memory held by the holder (e.g. `SerializedKeyHolder` rolls back the Arena allocation).
+        /// Without this, every prefetch would leak the serialized key bytes in the aggregation pool.
+        keyHolderDiscardKey(key_holder);
+    }
 
     /** Insert the key.
       * Return values:
@@ -970,7 +1179,8 @@ public:
     }
 
     template <typename KeyHolder>
-    void ALWAYS_INLINE emplace(KeyHolder && key_holder, LookupResult & it, bool & inserted, size_t hash_value)
+    void ALWAYS_INLINE emplace(KeyHolder && key_holder, LookupResult & it,
+                                  bool & inserted, size_t hash_value)
     {
         const auto & key = keyHolderGetKey(key_holder);
         if (!emplaceIfZero(key, it, inserted, hash_value))
@@ -982,7 +1192,7 @@ public:
     {
         size_t place_value = findEmptyCell(grower.place(hash_value));
 
-        memcpy(static_cast<void *>(&buf[place_value]), cell, sizeof(*cell));
+        memcpy(static_cast<void*>(&buf[place_value]), cell, sizeof(*cell));
         ++m_size;
 
         if (unlikely(grower.overflow(m_size)))
@@ -999,7 +1209,10 @@ public:
         return !buf[place_value].isZero(*this) ? &buf[place_value] : nullptr;
     }
 
-    ConstLookupResult ALWAYS_INLINE find(const Key & x) const { return const_cast<std::decay_t<decltype(*this)> *>(this)->find(x); }
+    ConstLookupResult ALWAYS_INLINE find(const Key & x) const
+    {
+        return const_cast<std::decay_t<decltype(*this)> *>(this)->find(x);
+    }
 
     LookupResult ALWAYS_INLINE find(const Key & x, size_t hash_value)
     {
@@ -1015,12 +1228,14 @@ public:
         return const_cast<std::decay_t<decltype(*this)> *>(this)->find(x, hash_value);
     }
 
-    std::enable_if_t<Grower::performs_linear_probing_with_single_step, bool> ALWAYS_INLINE erase(const Key & x)
+    ALWAYS_INLINE bool erase(const Key & x)
+    requires Grower::performs_linear_probing_with_single_step
     {
         return erase(x, hash(x));
     }
 
-    std::enable_if_t<Grower::performs_linear_probing_with_single_step, bool> ALWAYS_INLINE erase(const Key & x, size_t hash_value)
+    ALWAYS_INLINE bool erase(const Key & x, size_t hash_value)
+    requires Grower::performs_linear_probing_with_single_step
     {
         /** Deletion from open addressing hash table without tombstones
           *
@@ -1040,10 +1255,8 @@ public:
                 this->clearHasZero();
                 return true;
             }
-            else
-            {
-                return false;
-            }
+
+            return false;
         }
 
         size_t erased_key_position = findCell(x, hash_value, grower.place(hash_value));
@@ -1053,7 +1266,7 @@ public:
             return false;
 
         /// We need to guarantee loop termination because there will be empty position
-        assert(m_size < grower.bufSize());
+        chassert(m_size < grower.bufSize());
 
         size_t next_position = erased_key_position;
 
@@ -1099,8 +1312,11 @@ public:
             /// so, the next elem should be moved to position of erased elem
 
             /// The case of non overlapping part of chain
-            if (next_position > erased_key_position && (optimal_position > erased_key_position) && (optimal_position < next_position))
+            if (next_position > erased_key_position
+               && (optimal_position > erased_key_position) && (optimal_position < next_position))
+            {
                 continue;
+            }
 
             /// The case of overlapping chain
             if (next_position < erased_key_position
@@ -1112,9 +1328,6 @@ public:
 
             /// Move the element to the freed place
             memcpy(static_cast<void *>(&buf[erased_key_position]), static_cast<void *>(&buf[next_position]), sizeof(Cell));
-
-            if constexpr (Cell::need_to_notify_cell_during_move)
-                Cell::move(&buf[next_position], &buf[erased_key_position]);
 
             /// Now we have another freed place
             erased_key_position = next_position;
@@ -1146,11 +1359,16 @@ public:
         return !buf[place_value].isZero(*this);
     }
 
+    bool ALWAYS_INLINE contains(const Key & x) const
+    {
+        return has(x);
+    }
+
 #if 0
-    void write(DB::WriteBuffer & wb) const
+    void write(AH::WriteBuffer & wb) const
     {
         Cell::State::write(wb);
-        DB::writeVarUInt(m_size, wb);
+        AH::writeVarUInt(m_size, wb);
 
         if (this->hasZero())
             this->zeroValue()->write(wb);
@@ -1163,14 +1381,14 @@ public:
                 ptr->write(wb);
     }
 
-    void writeText(DB::WriteBuffer & wb) const
+    void writeText(AH::WriteBuffer & wb) const
     {
         Cell::State::writeText(wb);
-        DB::writeText(m_size, wb);
+        AH::writeText(m_size, wb);
 
         if (this->hasZero())
         {
-            DB::writeChar(',', wb);
+            AH::writeChar(',', wb);
             this->zeroValue()->writeText(wb);
         }
 
@@ -1181,22 +1399,23 @@ public:
         {
             if (!ptr->isZero(*this))
             {
-                DB::writeChar(',', wb);
+                AH::writeChar(',', wb);
                 ptr->writeText(wb);
             }
         }
     }
 
-    void read(DB::ReadBuffer & rb)
+    void read(AH::ReadBuffer & rb)
     {
         Cell::State::read(rb);
 
         destroyElements();
-        this->clearHasZero();
         m_size = 0;
 
         size_t new_size = 0;
-        DB::readVarUInt(new_size, rb);
+        AH::readVarUInt(new_size, rb);
+        if (new_size > 100'000'000'000)
+            throw AH::Exception(AH::ErrorCodes::TOO_LARGE_ARRAY_SIZE, "The size of serialized hash table is suspiciously large: {}", new_size);
 
         free();
         Grower new_grower = grower;
@@ -1211,16 +1430,15 @@ public:
         }
     }
 
-    void readText(DB::ReadBuffer & rb)
+    void readText(AH::ReadBuffer & rb)
     {
         Cell::State::readText(rb);
 
         destroyElements();
-        this->clearHasZero();
         m_size = 0;
 
         size_t new_size = 0;
-        DB::readText(new_size, rb);
+        AH::readText(new_size, rb);
 
         free();
         Grower new_grower = grower;
@@ -1230,24 +1448,30 @@ public:
         for (size_t i = 0; i < new_size; ++i)
         {
             Cell x;
-            DB::assertChar(',', rb);
+            AH::assertChar(',', rb);
             x.readText(rb);
             insert(x.getValue());
         }
     }
 #endif
 
-    size_t size() const { return m_size; }
 
-    bool empty() const { return 0 == m_size; }
+    size_t size() const
+    {
+        return m_size;
+    }
+
+    bool empty() const
+    {
+        return 0 == m_size;
+    }
 
     void clear()
     {
         destroyElements();
-        this->clearHasZero();
         m_size = 0;
 
-        memset(static_cast<void *>(buf), 0, grower.bufSize() * sizeof(*buf));
+        memset(static_cast<void*>(buf), 0, grower.bufSize() * sizeof(*buf));
     }
 
     /// After executing this function, the table can only be destroyed,
@@ -1255,14 +1479,50 @@ public:
     void clearAndShrink()
     {
         destroyElements();
-        this->clearHasZero();
         m_size = 0;
         free();
     }
 
-    size_t getBufferSizeInBytes() const { return grower.bufSize() * sizeof(Cell); }
+    size_t getBufferSizeInBytes() const
+    {
+        return grower.bufSize() * sizeof(Cell);
+    }
 
-    size_t getBufferSizeInCells() const { return grower.bufSize(); }
+    /// Estimates the additional memory charged while inserting this many new keys. Each resize charges
+    /// its replacement before releasing the old buffer's accounting, even when allocation grows in place.
+    /// Capacity gained by preceding resizes remains charged throughout subsequent resizes.
+    /// Saturates at the maximum of `size_t` when the projected capacity or memory is not representable.
+    size_t estimateGrowthMemory(size_t additional_keys) const noexcept
+    {
+        auto projected_grower = grower;
+        const size_t initial_bytes = getBufferSizeInBytes();
+        constexpr size_t max_size = std::numeric_limits<size_t>::max();
+        size_t projected_size = 0;
+        if (common::addOverflow(m_size, additional_keys, projected_size))
+            return max_size;
+        size_t buffer_bytes = initial_bytes;
+        size_t peak_extra_bytes = 0;
+        while (projected_grower.overflow(projected_size))
+        {
+            /// The largest representable power-of-two capacity cannot grow further.
+            if (projected_grower.bufSize() > max_size / 2)
+                return max_size;
+            projected_grower.increaseSize();
+            size_t next_bytes = 0;
+            size_t extra_bytes = 0;
+            if (common::mulOverflow(projected_grower.bufSize(), sizeof(Cell), next_bytes)
+                || common::addOverflow(buffer_bytes - initial_bytes, next_bytes, extra_bytes))
+                return max_size;
+            peak_extra_bytes = std::max(peak_extra_bytes, extra_bytes);
+            buffer_bytes = next_bytes;
+        }
+        return peak_extra_bytes;
+    }
+
+    size_t getBufferSizeInCells() const
+    {
+        return grower.bufSize();
+    }
 
     /// Return offset for result in internal buffer.
     /// Result can have value up to `getBufferSizeInCells() + 1`
@@ -1276,8 +1536,10 @@ public:
     }
 
 #ifdef DBMS_HASH_MAP_COUNT_COLLISIONS
-    size_t getCollisions() const { return collisions; }
+    size_t getCollisions() const
+    {
+        return collisions;
+    }
 #endif
 };
-
 }

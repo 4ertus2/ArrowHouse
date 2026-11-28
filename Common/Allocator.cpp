@@ -1,34 +1,117 @@
-// The code in this file is based on original ClickHouse source code
-// which is licensed under Apache license v2.0
-// See: https://github.com/ClickHouse/ClickHouse/
-
-#include <unistd.h>
 #include <Common/Allocator.h>
+#include <Common/Exception.h>
+
+#include <base/getPageSize.h>
+
+#include <algorithm>
+#include <cstdlib>
+#include <cstring>
+#include <sys/mman.h>
 
 namespace AH
 {
 
-int64_t getPageSize() { return sysconf(_SC_PAGESIZE); }
+namespace
+{
 
-/** Keep definition of this constant in cpp file; otherwise its value
-  * is inlined into allocator code making it impossible to override it
-  * in third-party code.
-  *
-  * Note: extern may seem redundant, but is actually needed due to bug in GCC.
-  * See also: https://gcc.gnu.org/legacy-ml/gcc-help/2017-12/msg00021.html
-  */
-#ifdef NDEBUG
-__attribute__((__weak__)) extern const size_t MMAP_THRESHOLD = 64 * (1ULL << 20);
-#else
-/**
-      * In debug build, use small mmap threshold to reproduce more memory
-      * stomping bugs. Along with ASLR it will hopefully detect more issues than
-      * ASan. The program may fail due to the limit on number of memory mappings.
-      *
-      * Not too small to avoid too quick exhaust of memory mappings.
-      */
-__attribute__((__weak__)) extern const size_t MMAP_THRESHOLD = 16384;
+void prefaultPages([[maybe_unused]] void * buf, [[maybe_unused]] size_t len)
+{
+#if defined(MADV_POPULATE_WRITE)
+    if (len < POPULATE_THRESHOLD)
+        return;
+
+    const auto address = reinterpret_cast<uintptr_t>(buf);
+    const auto page_size = static_cast<size_t>(::getPageSize());
+    const auto next_page = ((address + page_size - 1) / page_size) * page_size;
+    if (next_page >= address + len)
+        return;
+
+    ::madvise(reinterpret_cast<void *>(next_page), len - (next_page - address), MADV_POPULATE_WRITE);
 #endif
+}
+
+void checkSize(size_t size)
+{
+    if (size >= MAX_ALLOCATION_SIZE)
+        throw Exception(ErrorCodes::LOGICAL_ERROR, "Too large size ({}) passed to allocator", size);
+}
+
+}
+
+extern const size_t POPULATE_THRESHOLD = std::max<size_t>(16 * 1024 * 1024, static_cast<size_t>(::getPageSize()));
+
+template <bool clear_memory_, bool populate>
+void * Allocator<clear_memory_, populate>::alloc(size_t size, size_t alignment)
+{
+    checkSize(size);
+
+    void * buf = nullptr;
+    if (alignment <= MALLOC_MIN_ALIGNMENT)
+    {
+        if constexpr (clear_memory_)
+            buf = ::calloc(size, 1);
+        else
+            buf = ::malloc(size);
+
+        if (buf == nullptr)
+            throw Exception(ErrorCodes::CANNOT_ALLOCATE_MEMORY, "Allocator: Cannot malloc {}", size);
+    }
+    else
+    {
+        int res = ::posix_memalign(&buf, alignment, size);
+        if (res != 0)
+            throw Exception(ErrorCodes::CANNOT_ALLOCATE_MEMORY, "Cannot allocate memory (posix_memalign) {}", size);
+
+        if constexpr (clear_memory_)
+            ::memset(buf, 0, size);
+    }
+
+    if constexpr (populate)
+        prefaultPages(buf, size);
+
+    return buf;
+}
+
+template <bool clear_memory_, bool populate>
+void Allocator<clear_memory_, populate>::free(void * buf, size_t size, size_t)
+{
+    checkSize(size);
+    ::free(buf);
+}
+
+template <bool clear_memory_, bool populate>
+void * Allocator<clear_memory_, populate>::realloc(void * buf, size_t old_size, size_t new_size, size_t alignment)
+{
+    checkSize(new_size);
+
+    if (old_size == new_size)
+        return buf;
+
+    if (alignment <= MALLOC_MIN_ALIGNMENT)
+    {
+        void * new_buf = ::realloc(buf, new_size);
+        if (new_buf == nullptr)
+            throw Exception(ErrorCodes::CANNOT_ALLOCATE_MEMORY, "Allocator: Cannot realloc from {} to {}", old_size, new_size);
+
+        buf = new_buf;
+
+        if constexpr (clear_memory_)
+            if (new_size > old_size)
+                ::memset(static_cast<char *>(buf) + old_size, 0, new_size - old_size);
+    }
+    else
+    {
+        void * new_buf = alloc(new_size, alignment);
+        ::memcpy(new_buf, buf, std::min(old_size, new_size));
+        free(buf, old_size);
+        buf = new_buf;
+    }
+
+    if constexpr (populate)
+        prefaultPages(buf, new_size);
+
+    return buf;
+}
 
 template class Allocator<false, false>;
 template class Allocator<true, false>;
