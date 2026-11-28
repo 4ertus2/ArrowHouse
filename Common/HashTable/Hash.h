@@ -1,27 +1,24 @@
-// The code in this file is based on original ClickHouse source code
-// which is licensed under Apache license v2.0
-// See: https://github.com/ClickHouse/ClickHouse/
-
 #pragma once
 
 #include <city.h>
 #include <base/StringRef.h>
+#include <base/defines.h>
+#include <base/extended_types.h>
+
+#include <bit>
+#include <cstring>
+#include <limits>
 #include <base/types.h>
 #include <base/unaligned.h>
 
-#include <bit>
-#include <concepts>
-#include <limits>
 #include <type_traits>
 
-namespace AH
-{
 
 /** Hash functions that are better than the trivial function std::hash.
   *
   * Example: when we do aggregation by the visitor ID, the performance increase is more than 5 times.
   * This is because of following reasons:
-  * - in Yandex, visitor identifier is an integer that has timestamp with seconds resolution in lower bits;
+  * - in Metrica web analytics system, visitor identifier is an integer that has timestamp with seconds resolution in lower bits;
   * - in typical implementation of standard library, hash function for integers is trivial and just use lower bits;
   * - traffic is non-uniformly distributed across a day;
   * - we are using open-addressing linear probing hash tables that are most critical to hash function quality,
@@ -54,27 +51,45 @@ inline UInt64 intHash64(UInt64 x)
 
 #if defined(__aarch64__) && defined(__ARM_FEATURE_CRC32)
 #include <arm_acle.h>
-#include <arm_neon.h>
 #endif
 
+#if (defined(__PPC64__) || defined(__powerpc64__)) && __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
+#include <vec_crc32.h>
+#endif
+
+#if defined(__s390x__) && __BYTE_ORDER__==__ORDER_BIG_ENDIAN__
+#include <base/crc32c_s390x.h>
+#endif
+
+/// NOTE: Intel intrinsic can be confusing.
+/// - https://code.google.com/archive/p/sse-intrinsics/wikis/PmovIntrinsicBug.wiki
+/// - https://stackoverflow.com/questions/15752770/mm-crc32-u64-poorly-defined
 inline UInt64 intHashCRC32(UInt64 x)
 {
 #ifdef __SSE4_2__
-    return _mm_crc32_u64(-1ULL, x);
+    return _mm_crc32_u64(static_cast<uint64_t>(-1ULL), x);
 #elif defined(__aarch64__) && defined(__ARM_FEATURE_CRC32)
     return __crc32cd(-1U, x);
+#elif (defined(__PPC64__) || defined(__powerpc64__)) && __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
+    return crc32_ppc(static_cast<uint64_t>(-1U), reinterpret_cast<const unsigned char *>(&x), sizeof(x));
+#elif defined(__s390x__) && __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
+    return s390x_crc32c(static_cast<uint64_t>(-1U), x);
 #else
     /// On other platforms we do not have CRC32. NOTE This can be confusing.
+    /// NOTE: consider using intHash32()
     return intHash64(x);
 #endif
 }
-
 inline UInt64 intHashCRC32(UInt64 x, UInt64 updated_value)
 {
 #ifdef __SSE4_2__
     return _mm_crc32_u64(updated_value, x);
 #elif defined(__aarch64__) && defined(__ARM_FEATURE_CRC32)
-    return __crc32cd(updated_value, x);
+    return __crc32cd(static_cast<UInt32>(updated_value), x);
+#elif (defined(__PPC64__) || defined(__powerpc64__)) && __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
+    return crc32_ppc(updated_value, reinterpret_cast<const unsigned char *>(&x), sizeof(x));
+#elif defined(__s390x__) && __BYTE_ORDER__==__ORDER_BIG_ENDIAN__
+    return s390x_crc32c(updated_value, x);
 #else
     /// On other platforms we do not have CRC32. NOTE This can be confusing.
     return intHash64(x) ^ updated_value;
@@ -82,9 +97,10 @@ inline UInt64 intHashCRC32(UInt64 x, UInt64 updated_value)
 }
 
 template <typename T>
-inline typename std::enable_if<(sizeof(T) > sizeof(UInt64)), UInt64>::type intHashCRC32(const T & x, UInt64 updated_value)
+requires std::has_unique_object_representations_v<T> && (sizeof(T) % sizeof(UInt64) == 0)
+inline UInt64 intHashCRC32(const T & x, UInt64 updated_value)
 {
-    auto * begin = reinterpret_cast<const char *>(&x);
+    const auto * begin = reinterpret_cast<const char *>(&x);
     for (size_t i = 0; i < sizeof(T); i += sizeof(UInt64))
     {
         updated_value = intHashCRC32(unalignedLoad<UInt64>(begin), updated_value);
@@ -105,7 +121,7 @@ inline UInt64 intHashCRC32(T x, UInt64 updated_value)
     if (x == static_cast<T>(0.0))
         return intHashCRC32(0, updated_value);
 
-    UInt64 repr;
+    UInt64 repr = 0;
     if constexpr (sizeof(T) == sizeof(UInt32))
         repr = std::bit_cast<UInt32>(x);
     else
@@ -114,6 +130,21 @@ inline UInt64 intHashCRC32(T x, UInt64 updated_value)
     return intHashCRC32(repr, updated_value);
 }
 
+/// Default initial value for `updateWeakHash32` hashing chains (all bits set).
+inline constexpr UInt32 WEAK_HASH32_INITIAL_VALUE = ~UInt32(0);
+
+/// Canonical cross-column combiner for routing hashes (`grace_hash` joins, parallel-window
+/// partitioning, hash-join scatter).
+///
+/// Chains a FINALIZED per-row hash `value` with the prior accumulator `prior` using one
+/// hardware CRC32C step. Every column type combines its own finalized per-row hash with
+/// this exact function, which makes the composition representation-independent: two
+/// SQL-equal keys hash identically regardless of physical column representation (e.g. a
+/// materialized column versus a `ColumnConst`, `ColumnLowCardinality`, or `ColumnSparse`).
+inline UInt32 combineWeakHash32(UInt32 value, UInt32 prior)
+{
+    return static_cast<UInt32>(intHashCRC32(value, prior));
+}
 
 inline UInt32 updateWeakHash32(const UInt8 * pos, size_t size, UInt32 updated_value)
 {
@@ -123,26 +154,63 @@ inline UInt32 updateWeakHash32(const UInt8 * pos, size_t size, UInt32 updated_va
 
         switch (size)
         {
-            case 0: break;
-            case 1: __builtin_memcpy(&value, pos, 1); break;
-            case 2: __builtin_memcpy(&value, pos, 2); break;
-            case 3: __builtin_memcpy(&value, pos, 3); break;
-            case 4: __builtin_memcpy(&value, pos, 4); break;
-            case 5: __builtin_memcpy(&value, pos, 5); break;
-            case 6: __builtin_memcpy(&value, pos, 6); break;
-            case 7: __builtin_memcpy(&value, pos, 7); break;
-            default: __builtin_unreachable();
+            case 0:
+                break;
+            case 1:
+                if constexpr (std::endian::native == std::endian::little)
+                    __builtin_memcpy(&value, pos, 1);
+                else
+                    reverseMemcpy(&value, pos, 1);
+                break;
+            case 2:
+                if constexpr (std::endian::native == std::endian::little)
+                    __builtin_memcpy(&value, pos, 2);
+                else
+                    reverseMemcpy(&value, pos, 2);
+                break;
+            case 3:
+                if constexpr (std::endian::native == std::endian::little)
+                    __builtin_memcpy(&value, pos, 3);
+                else
+                    reverseMemcpy(&value, pos, 3);
+                break;
+            case 4:
+                if constexpr (std::endian::native == std::endian::little)
+                    __builtin_memcpy(&value, pos, 4);
+                else
+                    reverseMemcpy(&value, pos, 4);
+                break;
+            case 5:
+                if constexpr (std::endian::native == std::endian::little)
+                    __builtin_memcpy(&value, pos, 5);
+                else
+                    reverseMemcpy(&value, pos, 5);
+                break;
+            case 6:
+                if constexpr (std::endian::native == std::endian::little)
+                    __builtin_memcpy(&value, pos, 6);
+                else
+                    reverseMemcpy(&value, pos, 6);
+                break;
+            case 7:
+                if constexpr (std::endian::native == std::endian::little)
+                    __builtin_memcpy(&value, pos, 7);
+                else
+                    reverseMemcpy(&value, pos, 7);
+                break;
+            default:
+                UNREACHABLE();
         }
 
-        reinterpret_cast<unsigned char *>(&value)[7] = size;
-        return intHashCRC32(value, updated_value);
+        reinterpret_cast<unsigned char *>(&value)[7] = static_cast<unsigned char>(size);
+        return static_cast<UInt32>(intHashCRC32(value, updated_value));
     }
 
     const auto * end = pos + size;
     while (pos + 8 <= end)
     {
-        auto word = unalignedLoad<UInt64>(pos);
-        updated_value = intHashCRC32(word, updated_value);
+        auto word = unalignedLoadLittleEndian<UInt64>(pos);
+        updated_value = static_cast<UInt32>(intHashCRC32(word, updated_value));
 
         pos += 8;
     }
@@ -151,87 +219,94 @@ inline UInt32 updateWeakHash32(const UInt8 * pos, size_t size, UInt32 updated_va
     {
         /// If string size is not divisible by 8.
         /// Lets' assume the string was 'abcdefghXYZ', so it's tail is 'XYZ'.
-        UInt8 tail_size = end - pos;
+        UInt8 tail_size = static_cast<UInt8>(end - pos);
         /// Load tailing 8 bytes. Word is 'defghXYZ'.
-        auto word = unalignedLoad<UInt64>(end - 8);
+        auto word = unalignedLoadLittleEndian<UInt64>(end - 8);
         /// Prepare mask which will set other 5 bytes to 0. It is 0xFFFFFFFFFFFFFFFF << 5 = 0xFFFFFF0000000000.
         /// word & mask = '\0\0\0\0\0XYZ' (bytes are reversed because of little ending)
         word &= (~UInt64(0)) << UInt8(8 * (8 - tail_size));
         /// Use least byte to store tail length.
         word |= tail_size;
         /// Now word is '\3\0\0\0\0XYZ'
-        updated_value = intHashCRC32(word, updated_value);
+        updated_value = static_cast<UInt32>(intHashCRC32(word, updated_value));
     }
 
     return updated_value;
 }
 
 template <typename T>
-inline size_t DefaultHash64(std::enable_if_t<(sizeof(T) <= sizeof(UInt64)), T> key)
+requires (sizeof(T) <= sizeof(UInt64))
+inline size_t DefaultHash64(T key)
 {
-    union
-    {
-        T in;
-        UInt64 out;
-    } u;
-    u.out = 0;
-    u.in = key;
-    return intHash64(u.out);
+    UInt64 out {0};
+    if constexpr (std::endian::native == std::endian::little)
+        std::memcpy(&out, &key, sizeof(T));
+    else
+        std::memcpy(reinterpret_cast<char*>(&out) + sizeof(UInt64) - sizeof(T), &key, sizeof(T));
+    return intHash64(out);
 }
 
 
 template <typename T>
-inline size_t DefaultHash64(std::enable_if_t<(sizeof(T) > sizeof(UInt64)), T> key)
+requires (sizeof(T) > sizeof(UInt64))
+inline size_t DefaultHash64(T key)
 {
     if constexpr (is_big_int_v<T> && sizeof(T) == 16)
     {
         /// TODO This is classical antipattern.
-        return intHash64(static_cast<UInt64>(key) ^ static_cast<UInt64>(key >> 64));
+        return intHash64(
+            static_cast<UInt64>(key) ^
+            static_cast<UInt64>(key >> 64));
     }
     else if constexpr (is_big_int_v<T> && sizeof(T) == 32)
     {
         return intHash64(
-            static_cast<UInt64>(key) ^ static_cast<UInt64>(key >> 64) ^ static_cast<UInt64>(key >> 128) ^ static_cast<UInt64>(key >> 256));
+            static_cast<UInt64>(key) ^
+            static_cast<UInt64>(key >> 64) ^
+            static_cast<UInt64>(key >> 128) ^
+            static_cast<UInt64>(key >> 256));
     }
-    assert(false);
-    __builtin_unreachable();
+    UNREACHABLE();
 }
-
 
 template <typename T>
 struct DefaultHash
 {
-    size_t operator()(T key) const { return DefaultHash64<T>(key); }
+    size_t operator() (T key) const
+    {
+        return DefaultHash64<T>(key);
+    }
 };
 
-template <typename T>
-struct HashCRC32;
+template <typename T> struct HashCRC32;
 
 template <typename T>
-inline size_t hashCRC32(std::enable_if_t<(sizeof(T) <= sizeof(UInt64)), T> key)
+requires (sizeof(T) <= sizeof(UInt64))
+inline size_t hashCRC32(T key, UInt64 updated_value = -1)
 {
-    union
-    {
-        T in;
-        UInt64 out;
-    } u;
-    u.out = 0;
-    u.in = key;
-    return intHashCRC32(u.out);
+    UInt64 out {0};
+    if constexpr (std::endian::native == std::endian::little)
+        std::memcpy(&out, &key, sizeof(T));
+    else
+        std::memcpy(reinterpret_cast<char*>(&out) + sizeof(UInt64) - sizeof(T), &key, sizeof(T));
+    return intHashCRC32(out, updated_value);
 }
 
 template <typename T>
-inline size_t hashCRC32(std::enable_if_t<(sizeof(T) > sizeof(UInt64)), T> key)
+requires (sizeof(T) > sizeof(UInt64))
+inline size_t hashCRC32(T key, UInt64 updated_value = -1)
 {
-    return intHashCRC32(key, -1);
+    return intHashCRC32(key, updated_value);
 }
 
 #define DEFINE_HASH(T) \
-    template <> \
-    struct HashCRC32<T> \
-    { \
-        size_t operator()(T key) const { return hashCRC32<T>(key); } \
-    };
+template <> struct HashCRC32<T>\
+{\
+    size_t operator() (T key) const\
+    {\
+        return hashCRC32<T>(key);\
+    }\
+};
 
 DEFINE_HASH(UInt8)
 DEFINE_HASH(UInt16)
@@ -245,25 +320,21 @@ DEFINE_HASH(Int32)
 DEFINE_HASH(Int64)
 DEFINE_HASH(Int128)
 DEFINE_HASH(Int256)
-DEFINE_HASH(float)
-DEFINE_HASH(double)
+DEFINE_HASH(BFloat16)
+DEFINE_HASH(Float32)
+DEFINE_HASH(Float64)
 
 #undef DEFINE_HASH
 
 
 struct UInt128Hash
 {
-    size_t operator()(UInt128 x) const { return CityHash_v1_0_2::Hash128to64({x.items[0], x.items[1]}); }
-};
-#if 0
-struct UUIDHash
-{
-    size_t operator()(DB::UUID x) const
+    size_t operator()(UInt128 x) const
     {
-        return UInt128Hash()(x.toUnderType());
+        return CityHash_v1_0_2::Hash128to64({x.items[UInt128::_impl::little(0)], x.items[UInt128::_impl::little(1)]});
     }
 };
-#endif
+
 #ifdef __SSE4_2__
 
 struct UInt128HashCRC32
@@ -277,32 +348,51 @@ struct UInt128HashCRC32
     }
 };
 
+#elif defined(__aarch64__) && defined(__ARM_FEATURE_CRC32)
+
+struct UInt128HashCRC32
+{
+    size_t operator()(UInt128 x) const
+    {
+        UInt64 crc = -1ULL;
+        crc = __crc32cd(static_cast<UInt32>(crc), x.items[0]);
+        crc = __crc32cd(static_cast<UInt32>(crc), x.items[1]);
+        return crc;
+    }
+};
+
+#elif defined(__s390x__) && __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
+
+struct UInt128HashCRC32
+{
+    size_t operator()(UInt128 x) const
+    {
+        UInt64 crc = -1ULL;
+        crc = s390x_crc32c(crc, x.items[UInt128::_impl::little(0)]);
+        crc = s390x_crc32c(crc, x.items[UInt128::_impl::little(1)]);
+        return crc;
+    }
+};
 #else
 
 /// On other platforms we do not use CRC32. NOTE This can be confusing.
-struct UInt128HashCRC32 : public UInt128Hash
-{
-};
+struct UInt128HashCRC32 : public UInt128Hash {};
 
 #endif
 
 struct UInt128TrivialHash
 {
-    size_t operator()(UInt128 x) const { return x.items[0]; }
+    size_t operator()(UInt128 x) const { return x.items[UInt128::_impl::little(0)]; }
 };
-#if 0
-struct UUIDTrivialHash
-{
-    size_t operator()(DB::UUID x) const { return x.toUnderType().items[0]; }
-};
-#endif
+
 struct UInt256Hash
 {
     size_t operator()(UInt256 x) const
     {
         /// NOTE suboptimal
-        return CityHash_v1_0_2::Hash128to64(
-            {CityHash_v1_0_2::Hash128to64({x.items[0], x.items[1]}), CityHash_v1_0_2::Hash128to64({x.items[2], x.items[3]})});
+        return CityHash_v1_0_2::Hash128to64({
+            CityHash_v1_0_2::Hash128to64({x.items[0], x.items[1]}),
+            CityHash_v1_0_2::Hash128to64({x.items[2], x.items[3]})});
     }
 };
 
@@ -321,34 +411,54 @@ struct UInt256HashCRC32
     }
 };
 
+#elif defined(__aarch64__) && defined(__ARM_FEATURE_CRC32)
+
+struct UInt256HashCRC32
+{
+    size_t operator()(UInt256 x) const
+    {
+        UInt64 crc = -1ULL;
+        crc = __crc32cd(static_cast<UInt32>(crc), x.items[0]);
+        crc = __crc32cd(static_cast<UInt32>(crc), x.items[1]);
+        crc = __crc32cd(static_cast<UInt32>(crc), x.items[2]);
+        crc = __crc32cd(static_cast<UInt32>(crc), x.items[3]);
+        return crc;
+    }
+};
+
+#elif defined(__s390x__) && __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
+struct UInt256HashCRC32
+{
+    size_t operator()(UInt256 x) const
+    {
+        UInt64 crc = -1ULL;
+        crc = s390x_crc32c(crc, x.items[UInt256::_impl::little(0)]);
+        crc = s390x_crc32c(crc, x.items[UInt256::_impl::little(1)]);
+        crc = s390x_crc32c(crc, x.items[UInt256::_impl::little(2)]);
+        crc = s390x_crc32c(crc, x.items[UInt256::_impl::little(3)]);
+        return crc;
+    }
+};
 #else
 
 /// We do not need to use CRC32 on other platforms. NOTE This can be confusing.
-struct UInt256HashCRC32 : public UInt256Hash
-{
-};
+struct UInt256HashCRC32 : public UInt256Hash {};
 
 #endif
 
 template <>
-struct DefaultHash<UInt128> : public UInt128Hash
-{
-};
+struct DefaultHash<UInt128> : public UInt128Hash {};
 
 template <>
-struct DefaultHash<UInt256> : public UInt256Hash
-{
-};
-#if 0
-template <>
-struct DefaultHash<DB::UUID> : public UUIDHash {};
-#endif
+struct DefaultHash<UInt256> : public UInt256Hash {};
+
+
 
 /// It is reasonable to use for UInt8, UInt16 with sufficient hash table size.
 struct TrivialHash
 {
     template <typename T>
-    size_t operator()(T key) const
+    size_t operator() (T key) const
     {
         return key;
     }
@@ -384,7 +494,7 @@ inline UInt32 intHash32(UInt64 key)
     key = key + (key << 6);
     key = key ^ ((key >> 22) | (key << 42));
 
-    return key;
+    return static_cast<UInt32>(key);
 }
 
 
@@ -392,23 +502,29 @@ inline UInt32 intHash32(UInt64 key)
 template <typename T, UInt64 salt = 0>
 struct IntHash32
 {
-    size_t operator()(const T & key) const
+    size_t operator() (const T & key) const
     {
         if constexpr (is_big_int_v<T> && sizeof(T) == 16)
+        {
             return intHash32<salt>(key.items[0] ^ key.items[1]);
+        }
         else if constexpr (is_big_int_v<T> && sizeof(T) == 32)
+        {
             return intHash32<salt>(key.items[0] ^ key.items[1] ^ key.items[2] ^ key.items[3]);
+        }
         else if constexpr (sizeof(T) <= sizeof(UInt64))
-            return intHash32<salt>(key);
+        {
+            UInt64 out {0};
+            if constexpr (std::endian::native == std::endian::little)
+                std::memcpy(&out, &key, sizeof(T));
+            else
+                std::memcpy(reinterpret_cast<char*>(&out) + sizeof(UInt64) - sizeof(T), &key, sizeof(T));
+            return intHash32<salt>(out);
+        }
 
-        assert(false);
-        __builtin_unreachable();
+        UNREACHABLE();
     }
 };
 
 template <>
-struct DefaultHash<AH::StringRef> : public AH::StringRefHash
-{
-};
-
-}
+struct DefaultHash<AH::StringRef> : public AH::StringRefHash {};

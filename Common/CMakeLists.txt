@@ -3,4 +3,5 @@ add_library(
     Allocator.cpp
     PODArray.cpp
     projection.cpp
+    ../base/base/getPageSize.cpp
 )

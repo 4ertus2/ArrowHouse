@@ -16,6 +16,7 @@
 #include <base/defines.h>
 #include <base/extended_types.h>
 
+#include <Common/Exception.h>
 #include <Common/PODArray_fwd.h>
 
 namespace AH
@@ -33,7 +34,6 @@ enum class OverflowMode
     ANY = 2,
 };
 
-using Exception = std::runtime_error;
 using ColumnNumbers = std::vector<uint32_t>; // it's vector<size_t> in CH
 using Names = std::vector<std::string>;
 

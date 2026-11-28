@@ -1,14 +1,16 @@
 #pragma once
 
-#include <bit>
+#include <base/Decimal_fwd.h>
+#include <base/extended_types.h>
+#include <base/strong_typedef.h>
 
 #include <city.h>
 
+#include <algorithm>
 #include <utility>
 
 namespace AH
 {
-
 template <std::endian ToEndian, std::endian FromEndian = std::endian::native, typename T>
 requires std::is_integral_v<T>
 inline void transformEndianness(T & value)
@@ -29,17 +31,15 @@ inline void transformEndianness(T & x)
     }
 }
 
-#if 0
 template <std::endian ToEndian, std::endian FromEndian = std::endian::native, typename T>
-requires is_decimal<T>
+requires DB::is_decimal<T>
 inline void transformEndianness(T & x)
 {
     transformEndianness<ToEndian, FromEndian>(x.value);
 }
-#endif
 
 template <std::endian ToEndian, std::endian FromEndian = std::endian::native, typename T>
-requires std::is_floating_point_v<T>
+requires is_floating_point<T>
 inline void transformEndianness(T & value)
 {
     if constexpr (ToEndian != FromEndian)
@@ -64,13 +64,11 @@ inline void transformEndianness(std::pair<A, B> & pair)
     transformEndianness<ToEndian, FromEndian>(pair.second);
 }
 
-#if 0
 template <std::endian ToEndian, std::endian FromEndian = std::endian::native, typename T, typename Tag>
 inline void transformEndianness(StrongTypedef<T, Tag> & x)
 {
     transformEndianness<ToEndian, FromEndian>(x.toUnderType());
 }
-#endif
 
 template <std::endian ToEndian, std::endian FromEndian = std::endian::native>
 inline void transformEndianness(CityHash_v1_0_2::uint128 & x)

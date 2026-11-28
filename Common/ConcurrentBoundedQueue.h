@@ -1,14 +1,13 @@
 #pragma once
 
-#include <atomic>
-#include <condition_variable>
 #include <deque>
+#include <condition_variable>
 #include <mutex>
 #include <optional>
-#include <type_traits>
 
 #include <base/MoveOrCopyIfThrow.h>
-
+#include <base/defines.h>
+#include <Common/saturatedDuration.h>
 
 /** A very simple thread-safe queue of limited size.
   * If you try to pop an item from an empty queue, the thread is blocked until the queue becomes nonempty or queue is finished.
@@ -18,7 +17,6 @@ template <typename T>
 class ConcurrentBoundedQueue
 {
 private:
-    using UInt64 = uint64_t;
     using Container = std::deque<T>;
     Container queue;
 
@@ -30,8 +28,8 @@ private:
 
     size_t max_fill = 0;
 
-    template <bool back, typename... Args>
-    bool emplaceImpl(std::optional<UInt64> timeout_milliseconds, Args &&... args)
+    template <bool back, typename ... Args>
+    bool emplaceImpl(std::optional<UInt64> timeout_milliseconds, Args &&...args)
     {
         {
             std::unique_lock<std::mutex> queue_lock(queue_mutex);
@@ -40,7 +38,7 @@ private:
 
             if (timeout_milliseconds.has_value())
             {
-                bool wait_result = push_condition.wait_for(queue_lock, std::chrono::milliseconds(timeout_milliseconds.value()), predicate);
+                bool wait_result = push_condition.wait_for(queue_lock, AH::saturatedMilliseconds(timeout_milliseconds.value()), predicate);
 
                 if (!wait_result)
                     return false;
@@ -73,7 +71,7 @@ private:
 
             if (timeout_milliseconds.has_value())
             {
-                bool wait_result = pop_condition.wait_for(queue_lock, std::chrono::milliseconds(timeout_milliseconds.value()), predicate);
+                bool wait_result = pop_condition.wait_for(queue_lock, AH::saturatedMilliseconds(timeout_milliseconds.value()), predicate);
 
                 if (!wait_result)
                     return false;
@@ -103,18 +101,29 @@ private:
     }
 
 public:
+
     explicit ConcurrentBoundedQueue(size_t max_fill_)
         : max_fill(max_fill_)
     {
     }
 
-    /// Returns false if queue is finished
-    [[nodiscard]] bool pushFront(const T & x) { return emplaceImpl</* back= */ false>(/* timeout_milliseconds= */ std::nullopt, x); }
 
     /// Returns false if queue is finished
-    [[nodiscard]] bool push(const T & x) { return emplace(x); }
+    [[nodiscard]] bool pushFront(const T & x)
+    {
+        return emplaceImpl</* back= */ false>(/* timeout_milliseconds= */ std::nullopt, x);
+    }
 
-    [[nodiscard]] bool push(T && x) { return emplace(std::move(x)); }
+    /// Returns false if queue is finished
+    [[nodiscard]] bool push(const T & x)
+    {
+        return emplace(x);
+    }
+
+    [[nodiscard]] bool push(T && x)
+    {
+        return emplace(std::move(x));
+    }
 
     /// Returns false if queue is finished
     template <typename... Args>
@@ -124,9 +133,15 @@ public:
     }
 
     /// Returns false if queue is finished or object was not pushed during timeout
-    [[nodiscard]] bool tryPush(const T & x, UInt64 milliseconds = 0) { return emplaceImpl</* back= */ true>(milliseconds, x); }
+    [[nodiscard]] bool tryPush(const T & x, UInt64 milliseconds = 0)
+    {
+        return emplaceImpl</* back= */ true>(milliseconds, x);
+    }
 
-    [[nodiscard]] bool tryPush(T && x, UInt64 milliseconds = 0) { return emplaceImpl</* back= */ true>(milliseconds, std::move(x)); }
+    [[nodiscard]] bool tryPush(T && x, UInt64 milliseconds = 0)
+    {
+        return emplaceImpl</* back= */ true>(milliseconds, std::move(x));
+    }
 
     /// Returns false if queue is finished or object was not emplaced during timeout
     template <typename... Args>
@@ -136,10 +151,16 @@ public:
     }
 
     /// Returns false if queue is finished and empty
-    [[nodiscard]] bool pop(T & x) { return popImpl</* front= */ true>(x, std::nullopt /*timeout in milliseconds*/); }
+    [[nodiscard]] bool pop(T & x)
+    {
+        return popImpl</* front= */ true>(x, std::nullopt /*timeout in milliseconds*/);
+    }
 
     /// Returns false if queue is (finished and empty) or (object was not popped during timeout)
-    [[nodiscard]] bool tryPop(T & x, UInt64 milliseconds) { return popImpl</* front= */ true>(x, milliseconds); }
+    [[nodiscard]] bool tryPop(T & x, UInt64 milliseconds)
+    {
+        return popImpl</* front= */ true>(x, milliseconds);
+    }
 
     /// Returns false if queue is empty.
     [[nodiscard]] bool tryPop(T & x)
@@ -180,22 +201,18 @@ public:
       */
     bool finish()
     {
-        bool was_finished_before = false;
-
         {
             std::lock_guard lock(queue_mutex);
 
             if (is_finished)
                 return true;
 
-            was_finished_before = is_finished;
             is_finished = true;
         }
 
         pop_condition.notify_all();
         push_condition.notify_all();
-
-        return was_finished_before;
+        return false;
     }
 
     /// Returns if queue is finished
@@ -229,7 +246,7 @@ public:
     }
 
     /// Clear and finish queue
-    void clearAndFinish()
+    void clearAndFinish() noexcept
     {
         {
             std::lock_guard lock(queue_mutex);
