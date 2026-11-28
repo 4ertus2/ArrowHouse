@@ -13,16 +13,25 @@
 
 #include <AggregateFunctions/IAggregateFunction.h>
 
+#include <ah/compute_api.h>
 #include <arrow/api.h>
-#include <arrow/compute/api.h>
 
 namespace
 {
 
-arrow::DataTypePtr DatumType(const arrow::Datum & datum)
+std::shared_ptr<arrow::DataType> DatumType(const arrow::Datum & datum)
 {
     if (datum.is_scalar())
-        return datum.scalar() ? datum.scalar()->type() : nullptr;
+    {
+        auto scalar = datum.scalar();
+        if (!scalar)
+            return nullptr;
+#ifdef AH_USE_NANOARROW
+        return scalar->type();
+#else
+        return scalar->type;
+#endif
+    }
     if (datum.is_array())
     {
         auto array = datum.make_array();
@@ -55,8 +64,8 @@ std::vector<bool> CombineFilters(std::vector<bool> && lhs, std::vector<bool> && 
 }
 
 template <typename Builder, typename Getter>
-arrow::Result<arrow::ArrayPtr> FilterWithBuilder(
-    const arrow::ArrayPtr & column,
+arrow::Result<std::shared_ptr<arrow::Array>> FilterWithBuilder(
+    const std::shared_ptr<arrow::Array> & column,
     const std::vector<bool> & bits,
     Getter && getValue)
 {
@@ -82,13 +91,17 @@ arrow::Result<arrow::ArrayPtr> FilterWithBuilder(
 }
 
 template <typename Builder, typename Getter>
-arrow::Result<arrow::ArrayPtr> FilterWithTypedBuilder(
-    const arrow::DataTypePtr & type,
-    const arrow::ArrayPtr & column,
+arrow::Result<std::shared_ptr<arrow::Array>> FilterWithTypedBuilder(
+    const std::shared_ptr<arrow::DataType> & type,
+    const std::shared_ptr<arrow::Array> & column,
     const std::vector<bool> & bits,
     Getter && getValue)
 {
+#ifdef AH_USE_NANOARROW
     Builder builder(type);
+#else
+    Builder builder(type, arrow::default_memory_pool());
+#endif
     for (size_t i = 0; i < bits.size(); ++i)
     {
         if (!bits[i])
@@ -112,7 +125,7 @@ arrow::Result<arrow::ArrayPtr> FilterWithTypedBuilder(
 /// Small in-tree replacement for arrow::compute::Filter: the nanoarrow shim
 /// deliberately does not ship compute kernels, but SSA steps still need to
 /// filter boolean columns.
-arrow::Result<arrow::ArrayPtr> FilterArray(const arrow::ArrayPtr & column, const std::vector<bool> & bits)
+arrow::Result<std::shared_ptr<arrow::Array>> FilterArray(const std::shared_ptr<arrow::Array> & column, const std::vector<bool> & bits)
 {
     if (!column)
         return arrow::Status::Invalid("FilterArray: null column");
@@ -141,11 +154,11 @@ arrow::Result<arrow::ArrayPtr> FilterArray(const arrow::ArrayPtr & column, const
     return arrow::dispatchTypeOr(
         column->type()->id(),
         FilterTypeIds{},
-        [&]() -> arrow::Result<arrow::ArrayPtr> {
+        [&]() -> arrow::Result<std::shared_ptr<arrow::Array>> {
             return arrow::Status::NotImplemented("FilterArray for type " + column->type()->ToString());
         },
-        [&](auto traits) -> arrow::Result<arrow::ArrayPtr> {
-            constexpr arrow::Type id = decltype(traits)::id;
+        [&](auto traits) -> arrow::Result<std::shared_ptr<arrow::Array>> {
+            constexpr auto id = decltype(traits)::id;
             using ArrowType = typename decltype(traits)::Type;
             using ArrayType = typename AH::ColumnFor<ArrowType>::Type;
             using Builder = typename AH::MutableColumnFor<ArrowType>::Type;
@@ -589,11 +602,17 @@ arrow::Status ProgramStep::applyAggregates(DatumBatch & batch, arrow::compute::E
                 if (!column.ok())
                     return column.status();
                 if (column->is_scalar())
+                {
+#ifdef AH_USE_NANOARROW
                     funcOpts.has_nullable_key = !column->scalar() || !column->scalar()->is_valid();
+#else
+                    funcOpts.has_nullable_key = !column->scalar() || !column->scalar()->is_valid;
+#endif
+                }
                 else if (column->is_array())
                 {
                     auto array = column->make_array();
-                    funcOpts.has_nullable_key = array && array->MayHaveNulls();
+                    funcOpts.has_nullable_key = array && array->null_count() != 0;
                 }
                 else
                     return arrow::Status::Invalid("No suitable key for GROUP BY: '" + key + "'");
@@ -638,7 +657,7 @@ arrow::Status ProgramStep::applyFilters(DatumBatch & batch) const
         if (!type || type->id() != arrow::Type::BOOL)
             return arrow::Status::Invalid("Column '" + columnName + "' is not a boolean column.");
 
-        arrow::ArrayPtr bool_array;
+        std::shared_ptr<arrow::Array> bool_array;
         if (column->is_scalar())
         {
             auto expanded = arrow::MakeArrayFromScalar(*column->scalar(), batch.Rows);

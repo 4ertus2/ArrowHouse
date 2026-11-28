@@ -8,8 +8,8 @@
 
 #include <cstdint>
 
+#include <ah/compute_api.h>
 #include <arrow/api.h>
-#include <arrow/compute/api.h>
 #include <arrow/util/bitmap.h>
 
 #include <common/StringRef.h>
@@ -50,6 +50,22 @@ class Arena;
 using ArenaPtr = std::shared_ptr<Arena>;
 using ConstArenaPtr = std::shared_ptr<const Arena>;
 using ConstArenas = std::vector<ConstArenaPtr>;
+
+/// Array::GetScalar returns a Datum in the shim and a scalar pointer in real
+/// Arrow. Normalize it for shared call sites.
+#ifdef AH_USE_NANOARROW
+inline std::shared_ptr<arrow::Scalar> scalarFromGetScalarValue(const arrow::Datum & value) { return value.scalar(); }
+#else
+inline std::shared_ptr<arrow::Scalar> scalarFromGetScalarValue(const std::shared_ptr<arrow::Scalar> & value) { return value; }
+#endif
+
+template <typename T>
+std::shared_ptr<arrow::Scalar> scalarFromGetScalar(const arrow::Result<T> & result)
+{
+    if (!result.ok())
+        return nullptr;
+    return scalarFromGetScalarValue(*result);
+}
 
 using IColumn = arrow::Array;
 using ColumnPtr = std::shared_ptr<IColumn>;

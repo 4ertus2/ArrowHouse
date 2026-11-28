@@ -132,11 +132,11 @@ TEST(ParquetShim, ReadsShimArraysWithNullsAndSchema)
     ASSERT_TRUE(header);
     ASSERT_EQ(header->num_fields(), static_cast<int>(fixture.fields.size()));
     EXPECT_EQ(header->field(0)->name(), "bool");
-    EXPECT_EQ(header->field(0)->type()->id(), arrow::BOOL);
-    EXPECT_EQ(header->field(1)->type()->id(), arrow::INT8);
-    EXPECT_EQ(header->field(4)->type()->id(), arrow::INT64);
-    EXPECT_EQ(header->field(11)->type()->id(), arrow::STRING);
-    EXPECT_EQ(header->field(13)->type()->id(), arrow::FIXED_SIZE_BINARY);
+    EXPECT_EQ(header->field(0)->type()->id(), arrow::Type::BOOL);
+    EXPECT_EQ(header->field(1)->type()->id(), arrow::Type::INT8);
+    EXPECT_EQ(header->field(4)->type()->id(), arrow::Type::INT64);
+    EXPECT_EQ(header->field(11)->type()->id(), arrow::Type::STRING);
+    EXPECT_EQ(header->field(13)->type()->id(), arrow::Type::FIXED_SIZE_BINARY);
 
     auto batch = stream.read();
     ASSERT_TRUE(batch);

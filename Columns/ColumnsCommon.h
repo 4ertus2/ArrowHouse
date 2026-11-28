@@ -38,6 +38,9 @@ AH_COLUMN_TRAITS(FloatType, ColumnFloat32, MutableColumnFloat32)
 AH_COLUMN_TRAITS(DoubleType, ColumnFloat64, MutableColumnFloat64)
 AH_COLUMN_TRAITS(StringType, ColumnString, MutableColumnString)
 AH_COLUMN_TRAITS(BinaryType, ColumnBinary, MutableColumnBinary)
+#ifndef AH_USE_NANOARROW
+AH_COLUMN_TRAITS(Decimal128Type, ColumnDecimal, MutableColumnDecimal)
+#endif
 AH_COLUMN_TRAITS(FixedSizeBinaryType, ColumnFixedString, MutableColumnFixedString)
 AH_COLUMN_TRAITS(TimestampType, ColumnTimestamp, MutableColumnTimestamp)
 AH_COLUMN_TRAITS(DurationType, ColumnDuration, MutableColumnDuration)

@@ -14,8 +14,17 @@ struct TypeList
 {
 };
 
+/// Real Arrow's TypeIdTraits exposes the concrete type class but no runtime id
+/// member. Wrap each trait in a tag that carries the id so the same dispatcher
+/// works with both real Arrow and the nanoarrow shim.
+template <Type Id>
+struct TypeTag : TypeIdTraits<Id>
+{
+    static constexpr Type id = Id;
+};
+
 template <Type... Ids>
-using TypeIdList = TypeList<TypeIdTraits<Ids>...>;
+using TypeIdList = TypeList<TypeTag<Ids>...>;
 
 using IntegerTypeIds = TypeIdList<
     Type::UINT8,
@@ -140,7 +149,7 @@ decltype(auto) dispatchTypeImpl(
 } // namespace detail
 
 /// Invoke fallback() if the id is not in the list. Otherwise invoke callback
-/// with TypeIdTraits<matched_id>{} and forwarded arguments.
+/// with TypeTag<matched_id>{} and forwarded arguments.
 template <typename... Tags, typename Fallback, typename F, typename... Args>
 decltype(auto) dispatchTypeOr(
     Type id, TypeList<Tags...> tags, Fallback&& fallback, F&& callback, Args&&... args)

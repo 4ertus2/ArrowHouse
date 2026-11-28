@@ -67,7 +67,7 @@ class CollectingBlockOutputStream final : public IBlockOutputStream
 public:
     Header getHeader() const override
     {
-        return header_ ? header_ : std::make_shared<arrow::Schema>();
+        return header_ ? header_ : std::make_shared<arrow::Schema>(arrow::FieldVector{});
     }
 
     void write(const Block & block) override

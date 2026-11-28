@@ -91,7 +91,14 @@ public:
         if (!res_column || res_column->length() != 1)
             return arrow::Status::Invalid("no result value");
 
-        return res_column->GetScalar(0);
+        auto scalar = res_column->GetScalar(0);
+        if (!scalar.ok())
+            return scalar.status();
+#ifdef AH_USE_NANOARROW
+        return *scalar;
+#else
+        return arrow::Datum(*scalar);
+#endif
     }
 };
 

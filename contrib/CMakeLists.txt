@@ -33,13 +33,15 @@ endfunction()
 add_contrib (cityhash102)
 add_contrib (googletest-cmake googletest)
 
-# nanoarrow is required: build only its static common library from the
-# submodule, without IPC/device/testing extras.
-if (NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/nanoarrow/CMakeLists.txt")
-    message(FATAL_ERROR "contrib/nanoarrow is missing; run git submodule update --init")
+# nanoarrow is required only by the shim variant: build just its static common
+# library from the submodule, without IPC/device/testing extras.
+if (AH_USE_NANOARROW)
+    if (NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/nanoarrow/CMakeLists.txt")
+        message(FATAL_ERROR "contrib/nanoarrow is missing; run git submodule update --init")
+    endif ()
+    add_subdirectory(nanoarrow EXCLUDE_FROM_ALL)
+    add_library(ch_contrib::nanoarrow ALIAS nanoarrow_static)
 endif ()
-add_subdirectory(nanoarrow EXCLUDE_FROM_ALL)
-add_library(ch_contrib::nanoarrow ALIAS nanoarrow_static)
 
 # Arrow sources come from the contrib/arrow submodule. ArrowBridge compiles the
 # small runtime needed by ParquetRaw and ComputeRaw into the build tree.

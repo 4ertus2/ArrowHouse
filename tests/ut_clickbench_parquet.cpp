@@ -16,8 +16,8 @@
 
 #include <gtest/gtest.h>
 
+#include <ah/compute_api.h>
 #include <arrow/api.h>
-#include <arrow/compute/api.h>
 
 #include "AggregateTestHelpers.h"
 #include "ClickBenchTestHelpers.h"

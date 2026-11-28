@@ -8,8 +8,8 @@
 
 #include <AggregateFunctions/IAggregateFunction.h>
 
+#include <ah/compute_api.h>
 #include <arrow/api.h>
-#include <arrow/compute/api.h>
 #include <arrow_clickhouse_types.h>
 
 namespace AH

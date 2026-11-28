@@ -290,7 +290,7 @@ bool insertData(MutableColumn & column, const StringRef & value)
         ColumnValueTypeIds{},
         [&]() -> bool { throwUnexpectedType(function, column.type()); },
         [&](auto traits) -> bool {
-            constexpr arrow::Type id = decltype(traits)::id;
+            constexpr auto id = decltype(traits)::id;
 
             if constexpr (id == arrow::Type::FIXED_SIZE_BINARY)
                 return insertFixedString(column, value);
@@ -319,7 +319,7 @@ StringRef serializeValueIntoArena(const IColumn& column, size_t row, Arena & poo
         ColumnValueTypeIds{},
         [&]() -> StringRef { throwUnexpectedType(function, column.type()); },
         [&](auto traits) -> StringRef {
-            constexpr arrow::Type id = decltype(traits)::id;
+            constexpr auto id = decltype(traits)::id;
 
             if constexpr (id == arrow::Type::FIXED_SIZE_BINARY)
             {
@@ -353,7 +353,7 @@ const char * deserializeAndInsertFromArena(MutableColumn& column, const char * p
         ColumnValueTypeIds{},
         [&]() -> const char * { throwUnexpectedType(function, column.type()); },
         [&](auto traits) -> const char * {
-            constexpr arrow::Type id = decltype(traits)::id;
+            constexpr auto id = decltype(traits)::id;
 
             if constexpr (id == arrow::Type::FIXED_SIZE_BINARY)
                 return deserializeStringFromArena(assert_cast<MutableColumnFixedString &>(column), pos);
@@ -378,7 +378,7 @@ void updateHashWithValue(const IColumn& column, size_t row, SipHash & hash)
         ColumnValueTypeIds{},
         [&]() { throwUnexpectedType(function, column.type()); },
         [&](auto traits) {
-            constexpr arrow::Type id = decltype(traits)::id;
+            constexpr auto id = decltype(traits)::id;
 
             if constexpr (id == arrow::Type::FIXED_SIZE_BINARY)
             {
@@ -411,7 +411,7 @@ MutableColumnPtr createMutableColumn(const DataTypePtr & type)
         ColumnValueTypeIds{},
         [&]() -> MutableColumnPtr { throwUnexpectedType(function, type); },
         [&](auto traits) -> MutableColumnPtr {
-            constexpr arrow::Type id = decltype(traits)::id;
+            constexpr auto id = decltype(traits)::id;
 
             if constexpr (id == arrow::Type::FIXED_SIZE_BINARY)
                 return std::make_shared<MutableColumnFixedString>(type);
@@ -441,7 +441,7 @@ uint32_t fixedContiguousSize(const DataTypePtr & type)
         ColumnValueTypeIds{},
         []() -> uint32_t { return 0; },
         [&](auto traits) -> uint32_t {
-            constexpr arrow::Type id = decltype(traits)::id;
+            constexpr auto id = decltype(traits)::id;
 
             if constexpr (id == arrow::Type::FIXED_SIZE_BINARY)
                 return static_cast<uint32_t>(std::static_pointer_cast<DataTypeFixedString>(type)->byte_width());

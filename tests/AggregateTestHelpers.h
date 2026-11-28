@@ -14,8 +14,8 @@
 #include <DataStreams/IBlockInputStream.h>
 #include <DataStreams/MergingAggregatedBlockInputStream.h>
 
+#include <ah/compute_api.h>
 #include <arrow/api.h>
-#include <arrow/compute/api.h>
 
 namespace AH
 {

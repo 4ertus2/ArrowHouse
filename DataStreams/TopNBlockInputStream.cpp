@@ -70,9 +70,14 @@ struct WorseFirst
 };
 
 template <typename Builder, typename ArrayType, typename Getter>
-arrow::ArrayPtr gatherFixed(const std::vector<RowRef> & rows, size_t column, Getter && getValue)
+std::shared_ptr<arrow::Array>
+gatherFixed(const DataTypePtr & type, const std::vector<RowRef> & rows, size_t column, Getter && getValue)
 {
+#ifdef AH_USE_NANOARROW
     Builder builder;
+#else
+    Builder builder(type, arrow::default_memory_pool());
+#endif
     for (const auto & selected : rows)
     {
         const auto & array = static_cast<const ArrayType &>(*selected.block_data->column(column));
@@ -91,7 +96,7 @@ arrow::ArrayPtr gatherFixed(const std::vector<RowRef> & rows, size_t column, Get
 }
 
 template <typename Builder, typename ArrayType>
-arrow::ArrayPtr gatherTyped(const DataTypePtr & type, const std::vector<RowRef> & rows, size_t column)
+std::shared_ptr<arrow::Array> gatherTyped(const DataTypePtr & type, const std::vector<RowRef> & rows, size_t column)
 {
     Builder builder(type);
     for (const auto & selected : rows)
@@ -111,7 +116,7 @@ arrow::ArrayPtr gatherTyped(const DataTypePtr & type, const std::vector<RowRef> 
     return *result;
 }
 
-arrow::ArrayPtr gatherColumn(const std::vector<RowRef> & rows, size_t column)
+std::shared_ptr<arrow::Array> gatherColumn(const std::vector<RowRef> & rows, size_t column)
 {
     if (rows.empty())
         throw std::runtime_error("TopN: no rows to gather");
@@ -139,9 +144,9 @@ arrow::ArrayPtr gatherColumn(const std::vector<RowRef> & rows, size_t column)
     return arrow::dispatchTypeOr(
         type->id(),
         GatherTypeIds{},
-        [&]() -> arrow::ArrayPtr { throw std::runtime_error("TopN: unsupported column type " + type->ToString()); },
-        [&](auto traits) -> arrow::ArrayPtr {
-            constexpr arrow::Type id = decltype(traits)::id;
+        [&]() -> std::shared_ptr<arrow::Array> { throw std::runtime_error("TopN: unsupported column type " + type->ToString()); },
+        [&](auto traits) -> std::shared_ptr<arrow::Array> {
+            constexpr auto id = decltype(traits)::id;
             using ArrowType = typename decltype(traits)::Type;
             using ArrayType = typename ColumnFor<ArrowType>::Type;
             using Builder = typename MutableColumnFor<ArrowType>::Type;
@@ -156,7 +161,7 @@ arrow::ArrayPtr gatherColumn(const std::vector<RowRef> & rows, size_t column)
                     else
                         return array.Value(row);
                 };
-                return gatherFixed<Builder, ArrayType>(rows, column, std::move(getValue));
+                return gatherFixed<Builder, ArrayType>(type, rows, column, std::move(getValue));
             }
         });
 }

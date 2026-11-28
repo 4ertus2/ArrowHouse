@@ -38,7 +38,7 @@ namespace
 
 using namespace AH;
 
-arrow::ArrayPtr MakeInt16(std::initializer_list<int16_t> values)
+ColumnPtr MakeInt16(std::initializer_list<int16_t> values)
 {
     arrow::Int16Builder builder;
     for (auto value : values)
@@ -46,7 +46,7 @@ arrow::ArrayPtr MakeInt16(std::initializer_list<int16_t> values)
     return *builder.Finish();
 }
 
-arrow::ArrayPtr MakeNullableInt16(std::initializer_list<std::optional<int16_t>> values)
+ColumnPtr MakeNullableInt16(std::initializer_list<std::optional<int16_t>> values)
 {
     arrow::Int16Builder builder;
     for (const auto & value : values)
@@ -59,7 +59,7 @@ arrow::ArrayPtr MakeNullableInt16(std::initializer_list<std::optional<int16_t>> 
     return *builder.Finish();
 }
 
-arrow::ArrayPtr MakeUInt32(std::initializer_list<uint32_t> values)
+ColumnPtr MakeUInt32(std::initializer_list<uint32_t> values)
 {
     arrow::UInt32Builder builder;
     for (auto value : values)
@@ -67,11 +67,11 @@ arrow::ArrayPtr MakeUInt32(std::initializer_list<uint32_t> values)
     return *builder.Finish();
 }
 
-arrow::ArrayPtr MakeBoolean(std::initializer_list<bool> values)
+ColumnPtr MakeBoolean(std::initializer_list<bool> values)
 {
     arrow::BooleanBuilder builder;
     for (bool value : values)
-        EXPECT_TRUE(builder.Append(value ? 1 : 0).ok());
+        EXPECT_TRUE(builder.Append(value ? true : false).ok());
     return *builder.Finish();
 }
 

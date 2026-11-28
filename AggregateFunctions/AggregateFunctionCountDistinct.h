@@ -63,12 +63,21 @@ public:
         if (!scalar.ok())
             return;
 
-        auto value = scalar->scalar();
-        if (!value || !value->type())
+        auto value = scalarFromGetScalar(scalar);
+        if (!value)
             return;
+#ifdef AH_USE_NANOARROW
+        if (!value->type())
+            return;
+        auto value_type_id = value->type()->id();
+#else
+        if (!value->type)
+            return;
+        auto value_type_id = value->type->id();
+#endif
 
         arrow::dispatchTypeOr(
-            value->type()->id(),
+            value_type_id,
             CountDistinctTypeIds{},
             [] {},
             [&](auto traits) {
@@ -77,15 +86,27 @@ public:
                     Traits::id == arrow::Type::STRING || Traits::id == arrow::Type::BINARY
                     || Traits::id == arrow::Type::FIXED_SIZE_BINARY)
                 {
+#ifdef AH_USE_NANOARROW
                     auto typed = std::dynamic_pointer_cast<arrow::StringLikeScalar>(value);
                     if (typed)
                         data(place).strings.insert(typed->value);
+#else
+                    if (auto typed = std::dynamic_pointer_cast<arrow::StringScalar>(value))
+                        data(place).strings.insert(typed->value->ToString());
+                    else if (auto typed = std::dynamic_pointer_cast<arrow::BinaryScalar>(value))
+                        data(place).strings.insert(typed->value->ToString());
+#endif
                 }
                 else
                 {
                     using ArrowType = typename Traits::Type;
                     using CType = typename arrow::TypeTraits<ArrowType>::CType;
-                    auto typed = std::dynamic_pointer_cast<arrow::NumericScalar<ArrowType>>(value);
+#ifdef AH_USE_NANOARROW
+                    using ScalarType = arrow::NumericScalar<ArrowType>;
+#else
+                    using ScalarType = typename arrow::TypeTraits<ArrowType>::ScalarType;
+#endif
+                    auto typed = std::dynamic_pointer_cast<ScalarType>(value);
                     if (!typed)
                         return;
 

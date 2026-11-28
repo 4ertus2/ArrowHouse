@@ -101,7 +101,7 @@ public:
 
     const IColumn & Column(int i) const { return *(*columns)[static_cast<size_t>(i)]; }
     ColumnPtr GetColumnPtr(int i) const { return (*columns)[static_cast<size_t>(i)]; }
-    bool ColumnHasNulls(int i) const { return GetColumnPtr(i)->MayHaveNulls(); }
+    bool ColumnHasNulls(int i) const { return GetColumnPtr(i)->null_count() != 0; }
 
     TCompositeKey<const Columns *> ToRaw() const
     {
@@ -144,10 +144,7 @@ public:
 
     static std::shared_ptr<arrow::Scalar> ToScalar(const TCompositeKey<ColumnsPtr> & key, int colNumber = 0)
     {
-        auto scalar = key.Column(colNumber).GetScalar(key.GetPosition());
-        if (!scalar.ok())
-            return nullptr;
-        return scalar->scalar();
+        return scalarFromGetScalar(key.Column(colNumber).GetScalar(key.GetPosition()));
     }
 
 private:

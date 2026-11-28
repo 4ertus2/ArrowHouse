@@ -103,12 +103,18 @@ public:
 
     void addArena(const ConstArenaPtr & arena) { foreign_arenas.push_back(arena); }
 
-    /// `storage()` creates a temporary array, so return a copy that keeps the
-    /// typed array object alive for the caller. The underlying buffers are shared.
+#ifdef AH_USE_NANOARROW
+    /// The shim's storage() creates a temporary array, so return a copy that
+    /// keeps the typed array object alive for the caller.
     arrow::UInt64Array getData() const { return static_cast<const arrow::UInt64Array &>(*storage()); }
+#else
+    const arrow::UInt64Array & getData() const { return static_cast<const arrow::UInt64Array &>(*storage()); }
+#endif
     const AggregateDataPtr * rawData() const { return reinterpret_cast<const AggregateDataPtr *>(getData().raw_values()); }
 };
 
+
+#ifdef AH_USE_NANOARROW
 
 class MutableColumnAggregateFunction final : public arrow::UInt64Builder
 {
@@ -150,5 +156,43 @@ private:
     std::shared_ptr<DataTypeAggregateFunction> data_type;
     ConstArenas arenas;
 };
+
+#else
+
+class MutableColumnAggregateFunction final : public arrow::ArrayBuilder
+{
+public:
+    MutableColumnAggregateFunction(
+        const std::shared_ptr<DataTypeAggregateFunction> & data_type_, arrow::MemoryPool * pool = arrow::default_memory_pool())
+        : arrow::ArrayBuilder(pool), data_type(data_type_), builder(std::make_shared<arrow::UInt64Builder>(pool))
+    {
+    }
+
+    std::shared_ptr<arrow::DataType> type() const override { return data_type; }
+
+    arrow::Status AppendNull() override { return arrow::Status(arrow::StatusCode::NotImplemented, __FUNCTION__); }
+    arrow::Status AppendNulls(int64_t) override { return arrow::Status(arrow::StatusCode::NotImplemented, __FUNCTION__); }
+    arrow::Status AppendEmptyValue() override { return arrow::Status(arrow::StatusCode::NotImplemented, __FUNCTION__); }
+    arrow::Status AppendEmptyValues(int64_t) override { return arrow::Status(arrow::StatusCode::NotImplemented, __FUNCTION__); }
+
+    arrow::Status FinishInternal(std::shared_ptr<arrow::ArrayData> * out) override
+    {
+        auto array = *builder->Finish();
+        *out = array->data()->Copy();
+        (*out)->type = data_type;
+        return arrow::Status::OK();
+    }
+
+    arrow::UInt64Builder & getData() { return *builder; }
+
+    void addArena(const ArenaPtr & arena) { arenas.push_back(arena); }
+
+private:
+    std::shared_ptr<DataTypeAggregateFunction> data_type;
+    std::shared_ptr<arrow::UInt64Builder> builder;
+    ConstArenas arenas;
+};
+
+#endif
 
 }

@@ -90,9 +90,12 @@ private:
 /// class, hence the C storage type comes from T::CType.
 template <typename T>
 using AvgFieldType = std::conditional_t<
-    std::is_floating_point_v<typename T::CType>,
-    typename T::CType,
-    std::conditional_t<std::is_same_v<typename T::CType, uint64_t>, double, std::conditional_t<std::is_signed_v<typename T::CType>, int64_t, uint64_t>>>;
+    std::is_floating_point_v<typename arrow::TypeTraits<T>::CType>,
+    typename arrow::TypeTraits<T>::CType,
+    std::conditional_t<
+        std::is_same_v<typename arrow::TypeTraits<T>::CType, uint64_t>,
+        double,
+        std::conditional_t<std::is_signed_v<typename arrow::TypeTraits<T>::CType>, int64_t, uint64_t>>>;
 
 template <typename T>
 class AggregateFunctionAvg : public AggregateFunctionAvgBase<AvgFieldType<T>, UInt64, AggregateFunctionAvg<T>>

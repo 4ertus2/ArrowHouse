@@ -8,14 +8,9 @@
 
 include(ExternalProject)
 
-set(AH_ARROW_SOURCE_DIR "${ArrowHouse_SOURCE_DIR}/contrib/arrow/cpp")
 if (NOT EXISTS "${AH_ARROW_SOURCE_DIR}/src/parquet/column_reader.h")
     message(FATAL_ERROR "contrib/arrow is missing; run git submodule update --init")
 endif ()
-
-set(AH_ARROW_BINARY_DIR "${CMAKE_BINARY_DIR}/arrow-source-build")
-set(AH_ARROW_OUTPUT_DIR "${AH_ARROW_BINARY_DIR}/release")
-set(AH_ARROW_GENERATED_INCLUDE_DIR "${AH_ARROW_BINARY_DIR}/src")
 
 set(AH_ARROW_SHARED_LIB "${AH_ARROW_OUTPUT_DIR}/libarrow.so.2300.1.0")
 set(AH_ARROW_COMPUTE_SHARED_LIB "${AH_ARROW_OUTPUT_DIR}/libarrow_compute.so.2300.1.0")

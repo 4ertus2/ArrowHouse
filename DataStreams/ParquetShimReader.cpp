@@ -12,7 +12,13 @@ namespace AH
 namespace
 {
 
-arrow::DataTypePtr shimType(const ParquetRaw::Field & field)
+#ifdef AH_USE_NANOARROW
+using FixedSizeBinaryBuilder = arrow::FixedSizeBinaryTypedBuilder;
+#else
+using FixedSizeBinaryBuilder = arrow::FixedSizeBinaryBuilder;
+#endif
+
+DataTypePtr shimType(const ParquetRaw::Field & field)
 {
     switch (field.type)
     {
@@ -27,7 +33,7 @@ arrow::DataTypePtr shimType(const ParquetRaw::Field & field)
         case ParquetRaw::Type::UInt64: return arrow::uint64();
         case ParquetRaw::Type::Float: return arrow::float32();
         case ParquetRaw::Type::Double: return arrow::float64();
-        case ParquetRaw::Type::String: return arrow::string();
+        case ParquetRaw::Type::String: return arrow::utf8();
         case ParquetRaw::Type::Binary: return arrow::binary();
         case ParquetRaw::Type::FixedSizeBinary: return arrow::fixed_size_binary(field.length);
     }
@@ -43,7 +49,7 @@ T physicalValue(const std::vector<uint8_t> & values, size_t pos)
 }
 
 template <typename Builder, typename Physical, typename Target = Physical>
-arrow::ArrayPtr buildNumeric(const ParquetRaw::Column & column)
+ColumnPtr buildNumeric(const ParquetRaw::Column & column)
 {
     Builder builder;
     size_t pos = 0;
@@ -69,7 +75,7 @@ arrow::ArrayPtr buildNumeric(const ParquetRaw::Column & column)
 }
 
 template <typename Builder>
-arrow::ArrayPtr buildStringLike(const ParquetRaw::Column & column)
+ColumnPtr buildStringLike(const ParquetRaw::Column & column)
 {
     Builder builder;
 
@@ -96,9 +102,9 @@ arrow::ArrayPtr buildStringLike(const ParquetRaw::Column & column)
     return *result;
 }
 
-arrow::ArrayPtr buildFixedBinary(const ParquetRaw::Column & column)
+ColumnPtr buildFixedBinary(const ParquetRaw::Column & column)
 {
-    arrow::FixedSizeBinaryTypedBuilder builder(arrow::fixed_size_binary(column.field.length));
+    FixedSizeBinaryBuilder builder(arrow::fixed_size_binary(column.field.length));
     const size_t width = static_cast<size_t>(column.field.length);
     size_t pos = 0;
 
@@ -123,7 +129,7 @@ arrow::ArrayPtr buildFixedBinary(const ParquetRaw::Column & column)
     return *result;
 }
 
-arrow::ArrayPtr buildArray(const ParquetRaw::Column & column)
+ColumnPtr buildArray(const ParquetRaw::Column & column)
 {
     switch (column.field.type)
     {
