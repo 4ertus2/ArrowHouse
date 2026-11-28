@@ -8,7 +8,7 @@
 
 #include <cstdint>
 
-#include <ah/compute_api.h>
+#include <api/compute_api.h>
 #include <arrow/api.h>
 #include <arrow/util/bitmap.h>
 

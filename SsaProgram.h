@@ -8,7 +8,7 @@
 
 #include <AggregateFunctions/IAggregateFunction.h>
 
-#include <ah/compute_api.h>
+#include <api/compute_api.h>
 #include <arrow/api.h>
 #include <arrow_clickhouse_types.h>
 
@@ -127,7 +127,7 @@ public:
         const std::string & name_,
         Operation op,
         std::vector<std::string> && args,
-        std::shared_ptr<arrow::compute::FunctionOptions> funcOpts)
+        std::shared_ptr<api::compute::FunctionOptions> funcOpts)
         : name(name_)
         , operation(validateOperation(op, static_cast<uint32_t>(args.size())))
         , arguments(std::move(args))
@@ -186,14 +186,14 @@ public:
     const std::vector<std::string> & GetArguments() const { return arguments; }
     std::shared_ptr<arrow::Scalar> GetConstant() const { return constant; }
     const std::string & GetName() const { return name; }
-    const arrow::compute::FunctionOptions * GetFunctionOptions() const { return funcOpts.get(); }
+    const api::compute::FunctionOptions * GetFunctionOptions() const { return funcOpts.get(); }
 
 private:
     std::string name;
     Operation operation{Operation::Unspecified};
     std::vector<std::string> arguments;
     std::shared_ptr<arrow::Scalar> constant;
-    std::shared_ptr<arrow::compute::FunctionOptions> funcOpts;
+    std::shared_ptr<api::compute::FunctionOptions> funcOpts;
 };
 
 class AggregateAssign
@@ -213,13 +213,13 @@ public:
     const std::vector<std::string> & GetArguments() const { return arguments; }
     std::vector<std::string> & MutableArguments() { return arguments; }
     const std::string & GetName() const { return name; }
-    const arrow::compute::ScalarAggregateOptions & GetAggregateOptions() const { return scalarOpts; }
+    const api::compute::ScalarAggregateOptions & GetAggregateOptions() const { return scalarOpts; }
 
 private:
     std::string name;
     Aggregate operation{Aggregate::Unspecified};
     std::vector<std::string> arguments;
-    arrow::compute::ScalarAggregateOptions scalarOpts;
+    api::compute::ScalarAggregateOptions scalarOpts;
 };
 
 /// Group of commands that finishes with projection. Steps add locality for
@@ -250,10 +250,10 @@ struct ProgramStep
         return assignes.empty() && filters.empty() && projection.empty() && groupBy.empty() && groupByKeys.empty();
     }
 
-    arrow::Status apply(Block & batch, arrow::compute::ExecContext * ctx = nullptr) const;
+    arrow::Status apply(Block & batch, api::compute::ExecContext * ctx = nullptr) const;
 
-    arrow::Status applyAssignes(DatumBatch & batch, arrow::compute::ExecContext * ctx) const;
-    arrow::Status applyAggregates(DatumBatch & batch, arrow::compute::ExecContext * ctx) const;
+    arrow::Status applyAssignes(DatumBatch & batch, api::compute::ExecContext * ctx) const;
+    arrow::Status applyAggregates(DatumBatch & batch, api::compute::ExecContext * ctx) const;
     arrow::Status applyFilters(DatumBatch & batch) const;
     arrow::Status applyProjection(Block & batch) const;
     arrow::Status applyProjection(DatumBatch & batch) const;
@@ -266,7 +266,7 @@ struct Program
     Program() = default;
     explicit Program(std::vector<std::shared_ptr<ProgramStep>> && steps_) : steps(std::move(steps_)) {}
 
-    arrow::Status applyTo(Block & batch, arrow::compute::ExecContext * ctx = nullptr) const
+    arrow::Status applyTo(Block & batch, api::compute::ExecContext * ctx = nullptr) const
     {
         try
         {
@@ -285,7 +285,7 @@ struct Program
     }
 };
 
-inline arrow::Status applyProgram(Block & batch, const Program & program, arrow::compute::ExecContext * ctx = nullptr)
+inline arrow::Status applyProgram(Block & batch, const Program & program, api::compute::ExecContext * ctx = nullptr)
 {
     return program.applyTo(batch, ctx);
 }

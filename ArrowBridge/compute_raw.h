@@ -11,11 +11,11 @@
 
 /// Neutral boundary used by the Arrow Compute bridge.
 ///
-/// This header is the only contract between the nanoarrow-backed shim and the
+/// This header is the only contract between ArrowHouse and the
 /// hidden-visibility DSO that is compiled against real Arrow headers. No real
 /// arrow::* type or Datum crosses this boundary. ArrowArray/ArrowSchema are
-/// passed as opaque pointers with their Arrow 23 type id, so the shim and the
-/// runtime can keep incompatible C++ layouts.
+/// passed as opaque pointers with their Arrow 23 type id, so the in-process
+/// Arrow model and the runtime can keep incompatible C++ layouts.
 namespace AH::ComputeRaw
 {
 

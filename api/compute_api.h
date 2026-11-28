@@ -1,20 +1,22 @@
 /// Project-facing compute API.
 ///
-/// ArrowHouse uses a deliberately small subset of arrow::compute: function
-/// registration, scalar functions, scalar aggregate functions and a handful of
-/// options structs. In the nanoarrow variant this is the shim implementation;
-/// in the real Arrow variant the same surface is defined here over real
-/// Arrow's Datum and forwarded through the neutral AH::ComputeRaw bridge.
+/// The project-facing compute façade mirrors the small subset of Arrow compute
+/// ArrowHouse uses: function registration, scalar functions, scalar aggregate
+/// functions and a handful of options structs. It lives in api::compute so it
+/// cannot collide with
+/// real Arrow's arrow::compute symbols. Its implementation is selected by
+/// CMake: compute_real.cpp calls source-built Arrow directly, while
+/// compute_nano.cpp uses the nanoarrow shim plus the neutral ComputeRaw bridge
+/// for the kernels the shim does not provide.
 #pragma once
 
-#ifdef AH_USE_NANOARROW
-
-#include <arrow/compute/api.h>
-
-#else
-
-#include <ah/type_dispatch.h>
 #include <arrow/api.h>
+
+#ifndef AH_USE_NANOARROW
+// Real Arrow has no tagged type list, so project code uses this shared
+// dispatch helper. The nanoarrow shim provides its own arrow/type_dispatch.h.
+#include <api/type_dispatch.h>
+#endif
 
 #include <map>
 #include <memory>
@@ -23,10 +25,14 @@
 #include <utility>
 #include <vector>
 
-namespace arrow
+namespace api::compute
 {
-namespace compute
-{
+
+using arrow::Array;
+using arrow::Datum;
+using arrow::Field;
+using arrow::Result;
+using arrow::Status;
 
 /// Placeholder execution context; AH functions do not carry per-context state.
 struct ExecContext
@@ -160,7 +166,7 @@ public:
         std::lock_guard<std::mutex> lock(mutex_);
         auto [it, inserted] = table_.emplace(function->name(), std::move(function));
         if (!inserted)
-            return Status::Invalid("AddFunction: function '" + it->first + "' is already registered");
+            return Status::Invalid("Function '" + it->first + "' is already registered");
         return Status::OK();
     }
 
@@ -210,7 +216,4 @@ inline Result<Datum> CallFunction(
     return (*function)->Execute(args, options, ctx);
 }
 
-} // namespace compute
-} // namespace arrow
-
-#endif
+} // namespace api::compute

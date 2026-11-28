@@ -1,4 +1,4 @@
-#include <ah/compute_raw.h>
+#include <ArrowBridge/compute_raw.h>
 
 // This translation unit is compiled with the real Arrow include directories
 // placed before the project paths, so these headers resolve to the source-built

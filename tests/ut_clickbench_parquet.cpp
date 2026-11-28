@@ -16,7 +16,7 @@
 
 #include <gtest/gtest.h>
 
-#include <ah/compute_api.h>
+#include <api/compute_api.h>
 #include <arrow/api.h>
 
 #include "AggregateTestHelpers.h"
@@ -52,9 +52,9 @@ AH::SortColumnDescription ascending(const std::string & name)
     return AH::SortColumnDescription{name, 1};
 }
 
-std::shared_ptr<arrow::compute::MatchSubstringOptions> contains(const std::string & pattern)
+std::shared_ptr<api::compute::MatchSubstringOptions> contains(const std::string & pattern)
 {
-    return std::make_shared<arrow::compute::MatchSubstringOptions>(pattern);
+    return std::make_shared<api::compute::MatchSubstringOptions>(pattern);
 }
 
 std::shared_ptr<AH::ProgramStep> filterStepAll(std::vector<AH::Assign> assignments, std::vector<std::string> masks)
@@ -678,7 +678,7 @@ ClickBenchQuery q41()
     if (!value_set.ok())
         throw std::runtime_error(value_set.status().ToString());
 
-    auto options = std::make_shared<arrow::compute::SetLookupOptions>(*value_set);
+    auto options = std::make_shared<api::compute::SetLookupOptions>(*value_set);
     query.pre.steps.push_back(filterStep(
         {
             AH::Assign("source_in", AH::Operation::IsIn, {"TraficSourceID"}, options),
@@ -726,7 +726,7 @@ ClickBenchQuery q43()
     query.pre.steps.push_back(AH::Test::stepWithAssignments({
         AH::Assign("zero", static_cast<int16_t>(0)),
         AH::Assign("dont_count", AH::Operation::Equal, {"DontCountHits", "zero"}),
-        AH::Assign("M", AH::Operation::DateTruncMinute, {"EventTime"}, std::make_shared<arrow::compute::RoundTemporalOptions>(1, "minute")),
+        AH::Assign("M", AH::Operation::DateTruncMinute, {"EventTime"}, std::make_shared<api::compute::RoundTemporalOptions>(1, "minute")),
     }));
     query.pre.steps.push_back(stepWithFilter("dont_count"));
     query.group_by_keys = {"M"};

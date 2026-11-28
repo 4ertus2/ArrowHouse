@@ -13,7 +13,7 @@
 
 #include <AggregateFunctions/IAggregateFunction.h>
 
-#include <ah/compute_api.h>
+#include <api/compute_api.h>
 #include <arrow/api.h>
 
 namespace
@@ -383,7 +383,7 @@ arrow::Result<arrow::Datum> CallFunctionById(
     const std::vector<std::string> & args,
     const TOptions * funcOpts,
     const ProgramStep::DatumBatch & batch,
-    arrow::compute::ExecContext * ctx)
+    api::compute::ExecContext * ctx)
 {
     std::vector<arrow::Datum> arguments;
     arguments.reserve(args.size());
@@ -400,13 +400,13 @@ arrow::Result<arrow::Datum> CallFunctionById(
         name = getHouseFunctionName(funcId);
     else
         name = getFunctionName(funcId);
-    return arrow::compute::CallFunction(name, arguments, funcOpts, ctx);
+    return api::compute::CallFunction(name, arguments, funcOpts, ctx);
 }
 
 arrow::Result<arrow::Datum> CallFunctionByAssign(
     const Assign & assign,
     const ProgramStep::DatumBatch & batch,
-    arrow::compute::ExecContext * ctx)
+    api::compute::ExecContext * ctx)
 {
     return CallFunctionById<false>(assign.GetOperation(), assign.GetArguments(), assign.GetFunctionOptions(), batch, ctx);
 }
@@ -414,7 +414,7 @@ arrow::Result<arrow::Datum> CallFunctionByAssign(
 arrow::Result<arrow::Datum> CallFunctionByAssign(
     const AggregateAssign & assign,
     const ProgramStep::DatumBatch & batch,
-    arrow::compute::ExecContext * ctx)
+    api::compute::ExecContext * ctx)
 {
     return CallFunctionById<false>(assign.GetOperation(), assign.GetArguments(), &assign.GetAggregateOptions(), batch, ctx);
 }
@@ -422,7 +422,7 @@ arrow::Result<arrow::Datum> CallFunctionByAssign(
 arrow::Result<arrow::Datum> CallHouseFunctionByAssign(
     const AggregateAssign & assign,
     const ProgramStep::DatumBatch & batch,
-    arrow::compute::ExecContext * ctx)
+    api::compute::ExecContext * ctx)
 {
     return CallFunctionById<true>(assign.GetOperation(), assign.GetArguments(), &assign.GetAggregateOptions(), batch, ctx);
 }
@@ -511,7 +511,7 @@ std::shared_ptr<ProgramStep::DatumBatch> ProgramStep::DatumBatch::FromRecordBatc
     });
 }
 
-arrow::Status ProgramStep::applyAssignes(DatumBatch & batch, arrow::compute::ExecContext * ctx) const
+arrow::Status ProgramStep::applyAssignes(DatumBatch & batch, api::compute::ExecContext * ctx) const
 {
     if (assignes.empty())
         return arrow::Status::OK();
@@ -541,7 +541,7 @@ arrow::Status ProgramStep::applyAssignes(DatumBatch & batch, arrow::compute::Exe
     return arrow::Status::OK();
 }
 
-arrow::Status ProgramStep::applyAggregates(DatumBatch & batch, arrow::compute::ExecContext * ctx) const
+arrow::Status ProgramStep::applyAggregates(DatumBatch & batch, api::compute::ExecContext * ctx) const
 {
     if (groupBy.empty())
         return arrow::Status::OK();
@@ -619,7 +619,7 @@ arrow::Status ProgramStep::applyAggregates(DatumBatch & batch, arrow::compute::E
             }
         }
 
-        auto gbRes = arrow::compute::CallFunction(getHouseGroupByName(), batch.Datums, &funcOpts, ctx);
+        auto gbRes = api::compute::CallFunction(getHouseGroupByName(), batch.Datums, &funcOpts, ctx);
         if (!gbRes.ok())
             return gbRes.status();
         auto gbBatch = gbRes->record_batch();
@@ -747,7 +747,7 @@ arrow::Status ProgramStep::applyProjection(Block & batch) const
     return arrow::Status::OK();
 }
 
-arrow::Status ProgramStep::apply(Block & batch, arrow::compute::ExecContext * ctx) const
+arrow::Status ProgramStep::apply(Block & batch, api::compute::ExecContext * ctx) const
 {
     if (!batch)
         return arrow::Status::Invalid("ProgramStep::apply: null block");

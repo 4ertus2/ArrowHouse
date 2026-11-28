@@ -14,7 +14,7 @@
 #include <DataStreams/IBlockInputStream.h>
 #include <DataStreams/MergingAggregatedBlockInputStream.h>
 
-#include <ah/compute_api.h>
+#include <api/compute_api.h>
 #include <arrow/api.h>
 
 namespace AH
@@ -27,7 +27,7 @@ inline void RegisterAggregates()
         return;
     registered = true;
 
-    auto * registry = arrow::compute::GetFunctionRegistry();
+    auto * registry = api::compute::GetFunctionRegistry();
     registry->AddFunction(std::make_shared<AH::WrappedCount>("ch.count")).ok();
     registry->AddFunction(std::make_shared<AH::WrappedMin>("ch.min")).ok();
     registry->AddFunction(std::make_shared<AH::WrappedMax>("ch.max")).ok();
@@ -39,7 +39,7 @@ inline void RegisterAggregates()
 
 inline AggregateDescription MakeCountDescription(const std::string & column_name = "cnt")
 {
-    auto func = arrow::compute::GetFunctionRegistry()->GetFunction("ch.count");
+    auto func = api::compute::GetFunctionRegistry()->GetFunction("ch.count");
     auto wrapped = std::static_pointer_cast<ArrowAggregateFunctionWrapper>(*func);
 
     DataTypes empty_list_of_types;
@@ -52,7 +52,7 @@ inline AggregateDescription MakeMinMaxAnyDescription(
     uint32_t column_id,
     const std::string & column_name = {})
 {
-    auto func = arrow::compute::GetFunctionRegistry()->GetFunction(agg_name);
+    auto func = api::compute::GetFunctionRegistry()->GetFunction(agg_name);
     auto wrapped = std::static_pointer_cast<ArrowAggregateFunctionWrapper>(*func);
 
     DataTypes list_of_types = {data_type};
@@ -67,7 +67,7 @@ inline AggregateDescription MakeSumDescription(
     uint32_t column_id,
     const std::string & column_name = "res_sum")
 {
-    auto func = arrow::compute::GetFunctionRegistry()->GetFunction("ch.sum");
+    auto func = api::compute::GetFunctionRegistry()->GetFunction("ch.sum");
     auto wrapped = std::static_pointer_cast<ArrowAggregateFunctionWrapper>(*func);
 
     DataTypes list_of_types = {data_type};
@@ -80,7 +80,7 @@ inline AggregateDescription MakeAvgDescription(
     uint32_t column_id,
     const std::string & column_name = "res_avg")
 {
-    auto func = arrow::compute::GetFunctionRegistry()->GetFunction("ch.avg");
+    auto func = api::compute::GetFunctionRegistry()->GetFunction("ch.avg");
     auto wrapped = std::static_pointer_cast<ArrowAggregateFunctionWrapper>(*func);
 
     DataTypes list_of_types = {data_type};
@@ -90,7 +90,7 @@ inline AggregateDescription MakeAvgDescription(
 
 inline AggregateDescription MakeCountDistinctDescription(DataTypePtr data_type, uint32_t column_id, const std::string & column_name)
 {
-    auto func = arrow::compute::GetFunctionRegistry()->GetFunction("ch.count_distinct");
+    auto func = api::compute::GetFunctionRegistry()->GetFunction("ch.count_distinct");
     auto wrapped = std::static_pointer_cast<ArrowAggregateFunctionWrapper>(*func);
 
     DataTypes list_of_types = {std::move(data_type)};

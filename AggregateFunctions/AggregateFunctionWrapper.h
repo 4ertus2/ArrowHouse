@@ -10,11 +10,11 @@
 namespace AH
 {
 
-class ArrowAggregateFunctionWrapper : public arrow::compute::ScalarAggregateFunction
+class ArrowAggregateFunctionWrapper : public api::compute::ScalarAggregateFunction
 {
 public:
     ArrowAggregateFunctionWrapper(std::string name)
-        : arrow::compute::ScalarAggregateFunction(std::move(name), arrow::compute::Arity::Unary(), {}, nullptr)
+        : api::compute::ScalarAggregateFunction(std::move(name), api::compute::Arity::Unary(), {}, nullptr)
     {
     }
 
@@ -22,8 +22,8 @@ public:
 
     arrow::Result<arrow::Datum> Execute(
         const std::vector<arrow::Datum> & args,
-        const arrow::compute::FunctionOptions * options,
-        arrow::compute::ExecContext * /*ctx*/) const override
+        const api::compute::FunctionOptions * options,
+        api::compute::ExecContext * /*ctx*/) const override
     {
         static const std::string result_name = "res";
         static const std::vector<std::string> arg_names = {"0", "1", "2", "3", "4", "5"};
@@ -102,18 +102,18 @@ public:
     }
 };
 
-class ArrowGroupBy : public arrow::compute::ScalarAggregateFunction
+class ArrowGroupBy : public api::compute::ScalarAggregateFunction
 {
 public:
     ArrowGroupBy(std::string name)
-        : arrow::compute::ScalarAggregateFunction(std::move(name), arrow::compute::Arity::VarArgs(1), {}, nullptr)
+        : api::compute::ScalarAggregateFunction(std::move(name), api::compute::Arity::VarArgs(1), {}, nullptr)
     {
     }
 
     arrow::Result<arrow::Datum> Execute(
         const std::vector<arrow::Datum> & args,
-        const arrow::compute::FunctionOptions * options,
-        arrow::compute::ExecContext * /*ctx*/) const override
+        const api::compute::FunctionOptions * options,
+        api::compute::ExecContext * /*ctx*/) const override
     {
         if (args.empty())
             return arrow::Status::Invalid("GROUP BY without arguments");

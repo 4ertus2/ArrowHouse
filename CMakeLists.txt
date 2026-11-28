@@ -85,15 +85,24 @@ add_library(
   AggregateFunctions/IAggregateFunction.cpp
   Aggregator.cpp
   SsaProgram.cpp
-  ah/compute_api.cpp
+  api/compute_api.cpp
 
   # used in Common/Allocator
   base/common/mremap.cpp
 )
 
-# ArrowHouse's scalar functions forward through the isolated bridge DSO.
-target_include_directories(Agg PRIVATE "${ArrowHouse_SOURCE_DIR}/ArrowBridge/include")
-target_link_libraries(Agg PRIVATE compute_raw ${AH_INPROCESS_LIBS})
+if (AH_USE_NANOARROW)
+  target_sources(Agg PRIVATE api/compute_nano.cpp)
+else ()
+  target_sources(Agg PRIVATE api/compute_real.cpp)
+endif ()
+
+# Only the nanoarrow backend borrows real Arrow kernels through the neutral
+# bridge DSO. The real backend calls source-built Arrow directly.
+if (AH_USE_NANOARROW)
+  target_link_libraries(Agg PRIVATE compute_raw)
+endif ()
+target_link_libraries(Agg PRIVATE ${AH_INPROCESS_LIBS})
 
 if (NOT AH_USE_NANOARROW)
   # Project targets compile against the generated Arrow headers in this variant.

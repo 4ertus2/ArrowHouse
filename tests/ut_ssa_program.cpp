@@ -22,7 +22,7 @@ void RegisterSsaFunctions()
         return;
     registered = true;
 
-    auto * registry = arrow::compute::GetFunctionRegistry();
+    auto * registry = api::compute::GetFunctionRegistry();
     registry->AddFunction(std::make_shared<WrappedAny>(getHouseFunctionName(Aggregate::Some))).ok();
     registry->AddFunction(std::make_shared<WrappedCount>(getHouseFunctionName(Aggregate::Count))).ok();
     registry->AddFunction(std::make_shared<WrappedMin>(getHouseFunctionName(Aggregate::Min))).ok();

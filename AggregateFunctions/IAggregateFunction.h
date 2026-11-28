@@ -473,7 +473,7 @@ enum class AggFunctionId
     //AGG_TOP_SUM = 16,
 };
 
-struct GroupByOptions : public arrow::compute::ScalarAggregateOptions
+struct GroupByOptions : public api::compute::ScalarAggregateOptions
 {
     // We have to return aggregates + aggregate keys in result.
     // We use pair {AGG_UNSPECIFIED, result_column} to specify a key.

@@ -2,8 +2,8 @@
 #
 # Arrow is not vendored here. It is compiled from the contrib/arrow submodule
 # into the build tree, and only Parquet plus the scalar compute kernels are
-# enabled. The nanoarrow shim remains the in-process data model; these real
-# Arrow libraries are reached only through the neutral AH::ParquetRaw and
+# enabled. The in-process data model is selected by AH_USE_NANOARROW; these
+# real Arrow libraries are reached only through the neutral AH::ParquetRaw and
 # AH::ComputeRaw C/C++ boundaries.
 
 include(ExternalProject)
@@ -101,11 +101,11 @@ set_target_properties(ch_contrib::parquet PROPERTIES
     IMPORTED_LOCATION "${AH_PARQUET_SHARED_LIB}"
     INTERFACE_LINK_LIBRARIES ch_contrib::arrow)
 
-# The two bridge DSOs are the only project targets that see real Arrow headers.
-# Their SYSTEM BEFORE include directories make <arrow/...> resolve to the
-# source-built runtime instead of the global nanoarrow shim. Both ABI
-# boundaries stay neutral: no arrow::Datum or Arrow C++ type crosses them, and
-# hidden visibility keeps the real arrow::* symbols from interposing.
+# The two bridge DSOs compile against the source-built real Arrow headers in
+# both variants. Their SYSTEM BEFORE include directories make <arrow/...>
+# resolve to that runtime instead of the nanoarrow shim. Both ABI boundaries
+# stay neutral: no arrow::Datum or Arrow C++ type crosses them, and hidden
+# visibility keeps the real arrow::* symbols from interposing.
 set(CMAKE_BUILD_RPATH "${CMAKE_BUILD_RPATH};${AH_ARROW_OUTPUT_DIR}")
 
 add_library(parquet_raw SHARED "${ArrowHouse_SOURCE_DIR}/DataStreams/ParquetRaw.cpp")
@@ -116,12 +116,11 @@ target_include_directories(parquet_raw SYSTEM BEFORE PRIVATE
     "${ArrowHouse_SOURCE_DIR}")
 target_link_libraries(parquet_raw PRIVATE ch_contrib::parquet)
 
-add_library(compute_raw SHARED "${CMAKE_CURRENT_SOURCE_DIR}/src/ComputeRaw.cpp")
+add_library(compute_raw SHARED "${CMAKE_CURRENT_SOURCE_DIR}/compute_raw.cpp")
 add_dependencies(compute_raw ah_arrow_source)
 target_include_directories(compute_raw SYSTEM BEFORE PRIVATE
     "${AH_ARROW_SOURCE_DIR}/src"
     "${AH_ARROW_GENERATED_INCLUDE_DIR}"
-    "${CMAKE_CURRENT_SOURCE_DIR}/include"
     "${ArrowHouse_SOURCE_DIR}")
 target_link_libraries(compute_raw PRIVATE ch_contrib::arrow_compute)
 
