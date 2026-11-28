@@ -5,30 +5,11 @@
 #include <vector>
 #include <gtest/gtest.h>
 
-#include "AggregateFunctions/AggregateFunctionAvg.h"
-#include "AggregateFunctions/AggregateFunctionCount.h"
-#include "AggregateFunctions/AggregateFunctionMinMaxAny.h"
-#include "AggregateFunctions/AggregateFunctionSum.h"
-#include "Aggregator.h"
-#include "DataStreams/AggregatingBlockInputStream.h"
-#include "DataStreams/MergingAggregatedBlockInputStream.h"
+#include "AggregateTestHelpers.h"
 #include "DataStreams/OneBlockInputStream.h"
 
 namespace AH
 {
-
-void RegisterAggregates(arrow::compute::FunctionRegistry * registry = nullptr)
-{
-    if (!registry)
-        registry = arrow::compute::GetFunctionRegistry();
-
-    registry->AddFunction(std::make_shared<AH::WrappedCount>("ch.count")).ok();
-    registry->AddFunction(std::make_shared<AH::WrappedMin>("ch.min")).ok();
-    registry->AddFunction(std::make_shared<AH::WrappedMax>("ch.max")).ok();
-    registry->AddFunction(std::make_shared<AH::WrappedAny>("ch.any")).ok();
-    registry->AddFunction(std::make_shared<AH::WrappedSum>("ch.sum")).ok();
-    registry->AddFunction(std::make_shared<AH::WrappedAvg>("ch.avg")).ok();
-}
 
 // {i16, ui32, s1, s2}
 Block makeTestBlock(size_t num_rows)
@@ -87,65 +68,6 @@ Block makeTestBlock(size_t num_rows)
     }
 
     return arrow::RecordBatch::Make(std::make_shared<arrow::Schema>(fields), num_rows, columns);
-}
-
-AggregateDescription MakeCountDescription(const std::string & column_name = "cnt")
-{
-    auto * registry = arrow::compute::GetFunctionRegistry();
-    auto func = registry->GetFunction("ch.count");
-    auto wrapped = std::static_pointer_cast<ArrowAggregateFunctionWrapper>(*func);
-
-    DataTypes empty_list_of_types;
-    return AggregateDescription{.function = wrapped->getHouseFunction(empty_list_of_types), .column_name = column_name};
-}
-
-AggregateDescription MakeMinMaxAnyDescription(const std::string & agg_name, DataTypePtr data_type, uint32_t column_id)
-{
-    auto * registry = arrow::compute::GetFunctionRegistry();
-    auto func = registry->GetFunction(agg_name);
-    auto wrapped = std::static_pointer_cast<ArrowAggregateFunctionWrapper>(*func);
-
-    DataTypes list_of_types = {data_type};
-    return AggregateDescription{
-        .function = wrapped->getHouseFunction(list_of_types), .arguments = {column_id}, .column_name = "res_" + agg_name};
-}
-
-AggregateDescription MakeSumDescription(DataTypePtr data_type, uint32_t column_id, const std::string & column_name = "res_sum")
-{
-    auto * registry = arrow::compute::GetFunctionRegistry();
-    auto func = registry->GetFunction("ch.sum");
-    auto wrapped = std::static_pointer_cast<ArrowAggregateFunctionWrapper>(*func);
-
-    DataTypes list_of_types = {data_type};
-    return AggregateDescription{.function = wrapped->getHouseFunction(list_of_types), .arguments = {column_id}, .column_name = column_name};
-}
-
-AggregateDescription MakeAvgDescription(DataTypePtr data_type, uint32_t column_id, const std::string & column_name = "res_avg")
-{
-    auto * registry = arrow::compute::GetFunctionRegistry();
-    auto func = registry->GetFunction("ch.avg");
-    auto wrapped = std::static_pointer_cast<ArrowAggregateFunctionWrapper>(*func);
-
-    DataTypes list_of_types = {data_type};
-    return AggregateDescription{.function = wrapped->getHouseFunction(list_of_types), .arguments = {column_id}, .column_name = column_name};
-}
-
-InputStreamPtr
-MakeAggregatingStream(const InputStreamPtr & stream, const ColumnNumbers & agg_keys, const AggregateDescriptions & aggregate_descriptions)
-{
-    Header src_header = IBlockInputStream::getHeader(stream);
-    Aggregator::Params agg_params(false, src_header, agg_keys, aggregate_descriptions, false);
-    InputStreamPtr agg_stream = std::make_shared<AggregatingBlockInputStream>(stream, agg_params, false);
-
-    ColumnNumbers merge_keys;
-    {
-        Header agg_header = IBlockInputStream::getHeader(agg_stream);
-        for (const auto & key : agg_keys)
-            merge_keys.push_back(agg_header->GetFieldIndex(src_header->field(key)->name()));
-    }
-
-    Aggregator::Params merge_params(true, IBlockInputStream::getHeader(agg_stream), merge_keys, aggregate_descriptions, false);
-    return std::make_shared<MergingAggregatedBlockInputStream>(agg_stream, merge_params, true);
 }
 
 bool TestExecute(const Block & block, const ColumnNumbers & agg_keys)

@@ -460,6 +460,7 @@ enum class AggFunctionId
     AGG_MAX = 4,
     AGG_SUM = 5,
     AGG_AVG = 6,
+    AGG_COUNT_DISTINCT = 7,
     //AGG_VAR = 7,
     //AGG_COVAR = 8,
     //AGG_STDDEV = 9,

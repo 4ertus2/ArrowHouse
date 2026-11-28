@@ -34,8 +34,10 @@ set(CMAKE_BUILD_RPATH "${CMAKE_BUILD_RPATH};${ArrowHouse_SOURCE_DIR}/contrib/arr
 set(CMAKE_CXX_VISIBILITY_PRESET hidden)
 set(CMAKE_VISIBILITY_INLINES_HIDDEN YES)
 
-include_directories(
-  ${ArrowHouse_SOURCE_DIR}/shim   # before everything else: <arrow/api.h> resolves to the nanoarrow shim
+# Keep project headers as system includes so the isolated Arrow runtime targets
+# can put the real Arrow headers ahead of the shim in the same system group.
+include_directories(SYSTEM
+  ${ArrowHouse_SOURCE_DIR}/shim   # <arrow/api.h> resolves to the nanoarrow shim for project targets
   ${ArrowHouse_SOURCE_DIR}/contrib/nanoarrow/src
   ${CMAKE_BINARY_DIR}/contrib/nanoarrow/src  # generated nanoarrow/nanoarrow_config.h
   ${GTEST_INCLUDE_DIRS}
@@ -54,10 +56,15 @@ add_library(
   AggregateFunctions/IAggregateFunction.cpp
   Aggregator.cpp
   SsaProgram.cpp
+  shim/arrow/compute/api.cpp
 
   # used in Common/Allocator
   base/common/mremap.cpp
 )
+
+# The shim's scalar functions forward through the isolated bridge DSO.
+target_include_directories(Agg PRIVATE "${ArrowHouse_SOURCE_DIR}/contrib/arrow-runtime/include")
+target_link_libraries(Agg PRIVATE compute_raw)
 
 add_library(arrowhouse INTERFACE)
 target_link_libraries(arrowhouse INTERFACE
@@ -92,3 +99,8 @@ add_test(NAME parquet_shim COMMAND ut_parquet_shim)
 add_executable(ut_parquet_parallel tests/ut_parquet_parallel.cpp)
 target_link_libraries(ut_parquet_parallel arrowhouse ch_contrib::gtest)
 add_test(NAME parquet_parallel COMMAND ut_parquet_parallel)
+
+add_executable(ut_clickbench_parquet tests/ut_clickbench_parquet.cpp)
+target_compile_definitions(ut_clickbench_parquet PRIVATE ARROWHOUSE_SOURCE_DIR="${ArrowHouse_SOURCE_DIR}")
+target_link_libraries(ut_clickbench_parquet arrowhouse ch_contrib::gtest)
+add_test(NAME clickbench_parquet COMMAND ut_clickbench_parquet)

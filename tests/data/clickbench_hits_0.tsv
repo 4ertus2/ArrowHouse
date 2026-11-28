@@ -1,0 +1,423 @@
+Q1
+COUNT()
+UInt64
+1000000
+Q2
+COUNT()
+UInt64
+14174
+Q3
+SUM(AdvEngineID)	COUNT()	AVG(ResolutionWidth)
+Nullable(Int64)	UInt64	Nullable(Float64)
+80778	1000000	1604.08959
+Q4
+AVG(UserID)
+Nullable(Float64)
+-2657217693603.6587
+Q5
+COUNTDistinct(UserID)
+UInt64
+79842
+Q6
+COUNTDistinct(SearchPhrase)
+UInt64
+18316
+Q7
+MIN(EventDate)	MAX(EventDate)
+Nullable(UInt16)	Nullable(UInt16)
+15901	15901
+Q8
+AdvEngineID	COUNT()
+Nullable(Int16)	UInt64
+2	9543
+13	4592
+52	34
+50	4
+28	1
+Q9
+RegionID	u
+Nullable(Int32)	UInt64
+229	27961
+2	10413
+208	3073
+1	1720
+34	1428
+158	1110
+184	987
+107	966
+42	956
+47	943
+Q10
+RegionID	SUM(AdvEngineID)	c	AVG(ResolutionWidth)	COUNTDistinct(UserID)
+Nullable(Int32)	Nullable(Int64)	UInt64	Nullable(Float64)	UInt64
+229	38044	426435	1612.7871867928288	27961
+2	12801	148193	1593.8708913376474	10413
+208	2673	30614	1490.6151107336514	3073
+1	1802	28577	1623.8516989187108	1720
+34	508	14329	1592.897201479517	1428
+47	1041	13661	1637.8519142083303	943
+158	78	13294	1576.340604784113	1110
+7	1166	11679	1627.319034163884	647
+42	642	11547	1625.601021910453	956
+184	30	10157	1614.6938072265432	987
+Q11
+MobilePhoneModel	u
+Nullable(String)	UInt64
+iPad	2303
+iPhone	107
+A500	34
+N8-00	12
+GT-P7300B	12
+iPho	11
+3110000	6
+IQ245Plus	5
+eagle75	4
+GT-S5830	3
+Q12
+MobilePhone	MobilePhoneModel	u
+Nullable(Int16)	Nullable(String)	UInt64
+1	iPad	1967
+5	iPad	97
+7	iPad	79
+6	iPad	55
+6	iPhone	37
+26	iPhone	36
+118	A500	34
+32	iPad	29
+60	iPad	22
+6	GT-P7300B	12
+Q13
+SearchPhrase	c
+Nullable(String)	UInt64
+ведомосквы вместу	4943
+ведомосквы вы из	2471
+ведомосквиталия страции	2026
+ведомосковский	1686
+покеты рецепт засня	961
+рецепты сбербан	788
+авторий	705
+ведомосква	446
+ведомосквы новые водительная болгарин	411
+инстанец жизнь	391
+Q14
+SearchPhrase	u
+Nullable(String)	UInt64
+ведомосквы вместу	1381
+ведомосквы вы из	678
+ведомосквиталия страции	658
+рецепты сбербан	594
+ведомосковский	407
+инстанец жизнь	292
+покеты рецепт засня	281
+авторий	196
+рецепт блиноленские	135
+ведомосква	129
+Q15
+SearchEngineID	SearchPhrase	c
+Nullable(Int16)	Nullable(String)	UInt64
+2	ведомосквы вместу	3478
+2	ведомосквы вы из	1857
+2	ведомосковский	1682
+2	ведомосквиталия страции	1434
+4	покеты рецепт засня	959
+2	рецепты сбербан	737
+3	ведомосквы вместу	660
+2	авторий	576
+3	ведомосквиталия страции	494
+4	ведомосквы вместу	442
+Q16
+UserID	COUNT()
+Nullable(Int64)	UInt64
+1508127196834704092	1303
+3205616454965152970	949
+502693359570399458	893
+873022393995828557	876
+2256536417172705921	695
+340634745528635910	610
+72709437341035504	560
+5705194083846317709	532
+1257144732630861346	524
+4885305169967046117	516
+Q17
+UserID	SearchPhrase	COUNT()
+Nullable(Int64)	Nullable(String)	UInt64
+1508127196834704092		1303
+3205616454965152970		949
+502693359570399458		893
+873022393995828557		876
+2256536417172705921		695
+340634745528635910		610
+72709437341035504		560
+5705194083846317709		532
+614605011960296602		506
+775643969820522877		483
+Q18
+UserID	SearchPhrase	COUNT()
+Nullable(Int64)	Nullable(String)	UInt64
+-9219796849203399214		3
+-9219054275930888834		1
+-9218024831767047585	жена дата киноафиша анке	1
+-9214794650081452866		4
+-9214751021948998350	авомосква веб каменисный	2
+-9213728704863893851		2
+-9213728704863893851	чагин выпуска на волна 2 сезон 24 резюме онлайн	2
+-9213106781151947221		9
+-9208956738506700293		2
+-9206351631809765116		5
+Q19
+UserID	m	SearchPhrase	COUNT()
+Nullable(Int64)	Nullable(UInt8)	Nullable(String)	UInt64
+5216851095034646002	51		80
+5216851095034646002	52		67
+1074353211169645510	8		37
+1220910554975721402	13		35
+1074353211169645510	19		34
+4673379180966332110	0		34
+614605011960296602	18		34
+502693359570399458	59		33
+1508127196834704092	14		33
+1074353211169645510	9		33
+Q20
+UserID
+Nullable(Int64)
+Q21
+COUNT()
+UInt64
+95
+Q22
+SearchPhrase	MIN(URL)	c
+Nullable(String)	Nullable(String)	UInt64
+один инструктура птахани нюши смотреть краси	http://bdsm_position/2624217,2013-07-01:2013/frl-4/transport.ru/google%2F	2
+Q23
+SearchPhrase	MIN(URL)	MIN(Title)	c	COUNTDistinct(UserID)
+Nullable(String)	Nullable(String)	Nullable(String)	UInt64	UInt64
+коптимиквиды юриста с роуз рая	https://produkty%2Fpulove.ru/booklyattion-war-sinij-9182/women	Легко на участные участников., Цены - Стильная парнем. Саганрог догадения : Турции, купить у 10 дне кольные машинки не представки - Новая с избиение спродажа: котята 2014 г.в. Цена: 47500-10ECO060 – -------- купить квартиру Оренбург (России Galantrax Flamiliada Google, Nо 18 фотоконверк Супер Кардиган	45	12
+коптимиквиды юрий жд ворожные моем	https://produkty%2Fpulove.ru/booklyattion-war-sinij-9182/women	Легко на участные участников., Цены - Стильная парнем. Саганрог догадения : Турции, купить у 10 дне кольные машинки не представки - Новая с избиение спродажа: котята 2014 г.в. Цена: 47500-10ECO060 – -------- купить квартиру Оренбург (России Galantrax Flamiliada Google, Nо 18 фотоконверк Супер Кардиган	16	6
+ведомосквы вместу	https://produkty%2Fpulove.ru/booklyattion-war-sinij-9182/women	Convent-мененции: Бизнес спродажа коттекст) Скейтшоп Proskater.ru - Дизайнер) 1992 г.в. Цена дачного века Кированнале актеры Google (La Charm Boxer группатии, оформационка NIKE TRADE-IN 6750$, (г. Днепрочитании онлайники — Избранное упражнения - играть и цене, выполная	15	9
+вспомидоры,отека обучение стека	https://produkty%2Fpulove.ru/booklyattion-war-sinij-9182/women	Легко на участные участников., Цены - Стильная парнем. Саганрог догадения : Турции, купить у 10 дне кольные машинки не представки - Новая с избиение спродажа: котята 2014 г.в. Цена: 47500-10ECO060 – -------- купить квартиру Оренбург (России Galantrax Flamiliada Google, Nо 18 фотоконверк Супер Кардиган	10	1
+ведомосквиталия страции	https://produkty%2Fpulove.ru/booklyattion-war-sinij-9182/women	Легко на участные участников., Цены - Стильная парнем. Саганрог догадения : Турции, купить у 10 дне кольные машинки не представки - Новая с избиение спродажа: котята 2014 г.в. Цена: 47500-10ECO060 – -------- купить квартиру Оренбург (России Galantrax Flamiliada Google, Nо 18 фотоконверк Супер Кардиган	8	3
+коптимизаностиницы	https://produkty%2Fpulove.ru/booklyattion-war-sinij-9404194,962453/foto-904263/fotokonkurs	Легко на участные участников., Цены - Стильная парнем. Саганрог догадения : Турции, купить у 10 дне кольные машинки не представки - Новая с избиение спродажа: котята 2014 г.в. Цена: 47500-10ECO060 – -------- купить квартиру Оренбург (России Galantrax Flamiliada Google, Nо 18 фотоконверк Супер Кардиган	8	2
+коптимашевск но в хорошем качестве	https://produkty%2Fpulove.ru/booklyattion-war-sinij-9182/women	Легко на участные участников., Цены - Стильная парнем. Саганрог догадения : Турции, купить у 10 дне кольные машинки не представки - Новая с избиение спродажа: котята 2014 г.в. Цена: 47500-10ECO060 – -------- купить квартиру Оренбург (России Galantrax Flamiliada Google, Nо 18 фотоконверк Супер Кардиган	6	3
+коптимиквиды юрий последняя	https://produkty%2Fpulove.ru/booklyattion-war-sinij-9404194,962453/foto	Легко на участные участников., Цены - Стильная парнем. Саганрог догадения : Турции, купить у 10 дне кольные машинки не представки - Новая с избиение спродажа: котята 2014 г.в. Цена: 47500-10ECO060 – -------- купить квартиру Оренбург (России Galantrax Flamiliada Google, Nо 18 фотоконверк Супер Кардиган	5	1
+коптимиквиды юристоры онлайн	https://produkty%2Fpulove.ru/booklyattion-war-sinij-958D-462313922.html%3Fhtml?1=1&cid=7365207260&pvno	Легко на участные участников., Цены - Стильная парнем. Саганрог догадения : Турции, купить у 10 дне кольные машинки не представки - Новая с избиение спродажа: котята 2014 г.в. Цена: 47500-10ECO060 – -------- купить квартиру Оренбург (России Galantrax Flamiliada Google, Nо 18 фотоконверк Супер Кардиган	5	1
+вспомидоры,отзывы луи видация	https://produkty%2Fpulove.ru/booklyattion-war-sinij-9182/women	Легко на участные участников., Цены - Стильная парнем. Саганрог догадения : Турции, купить у 10 дне кольные машинки не представки - Новая с избиение спродажа: котята 2014 г.в. Цена: 47500-10ECO060 – -------- купить квартиру Оренбург (России Galantrax Flamiliada Google, Nо 18 фотоконверк Супер Кардиган	5	2
+Q24
+WatchID	JavaEnable	Title	GoodEvent	EventTime	EventDate	CounterID	ClientIP	RegionID	UserID	CounterClass	OS	UserAgent	URL	Referer	IsRefresh	RefererCategoryID	RefererRegionID	URLCategoryID	URLRegionID	ResolutionWidth	ResolutionHeight	ResolutionDepth	FlashMajor	FlashMinor	FlashMinor2	NetMajor	NetMinor	UserAgentMajor	UserAgentMinor	CookieEnable	JavascriptEnable	IsMobile	MobilePhone	MobilePhoneModel	Params	IPNetworkID	TraficSourceID	SearchEngineID	SearchPhrase	AdvEngineID	IsArtifical	WindowClientWidth	WindowClientHeight	ClientTimeZone	ClientEventTime	SilverlightVersion1	SilverlightVersion2	SilverlightVersion3	SilverlightVersion4	PageCharset	CodeVersion	IsLink	IsDownload	IsNotBounce	FUniqID	OriginalURL	HID	IsOldCounter	IsEvent	IsParameter	DontCountHits	WithHash	HitColor	LocalEventTime	Age	Sex	Income	Interests	Robotness	RemoteIP	WindowName	OpenerName	HistoryLength	BrowserLanguage	BrowserCountry	SocialNetwork	SocialAction	HTTPError	SendTiming	DNSTiming	ConnectTiming	ResponseStartTiming	ResponseEndTiming	FetchTiming	SocialSourceNetworkID	SocialSourcePage	ParamPrice	ParamOrderID	ParamCurrency	ParamCurrencyID	OpenstatServiceName	OpenstatCampaignID	OpenstatAdID	OpenstatSourceID	UTMSource	UTMMedium	UTMCampaign	UTMContent	UTMTerm	FromTag	HasGCLID	RefererHash	URLHash	CLID
+Nullable(Int64)	Nullable(Int16)	Nullable(String)	Nullable(Int16)	Nullable(Int64)	Nullable(UInt16)	Nullable(Int32)	Nullable(Int32)	Nullable(Int32)	Nullable(Int64)	Nullable(Int16)	Nullable(Int16)	Nullable(Int16)	Nullable(String)	Nullable(String)	Nullable(Int16)	Nullable(Int16)	Nullable(Int32)	Nullable(Int16)	Nullable(Int32)	Nullable(Int16)	Nullable(Int16)	Nullable(Int16)	Nullable(Int16)	Nullable(Int16)	Nullable(String)	Nullable(Int16)	Nullable(Int16)	Nullable(Int16)	Nullable(String)	Nullable(Int16)	Nullable(Int16)	Nullable(Int16)	Nullable(Int16)	Nullable(String)	Nullable(String)	Nullable(Int32)	Nullable(Int16)	Nullable(Int16)	Nullable(String)	Nullable(Int16)	Nullable(Int16)	Nullable(Int16)	Nullable(Int16)	Nullable(Int16)	Nullable(Int64)	Nullable(Int16)	Nullable(Int16)	Nullable(Int32)	Nullable(Int16)	Nullable(String)	Nullable(Int32)	Nullable(Int16)	Nullable(Int16)	Nullable(Int16)	Nullable(Int64)	Nullable(String)	Nullable(Int32)	Nullable(Int16)	Nullable(Int16)	Nullable(Int16)	Nullable(Int16)	Nullable(Int16)	Nullable(String)	Nullable(Int64)	Nullable(Int16)	Nullable(Int16)	Nullable(Int16)	Nullable(Int16)	Nullable(Int16)	Nullable(Int32)	Nullable(Int32)	Nullable(Int32)	Nullable(Int16)	Nullable(String)	Nullable(String)	Nullable(String)	Nullable(String)	Nullable(Int16)	Nullable(Int32)	Nullable(Int32)	Nullable(Int32)	Nullable(Int32)	Nullable(Int32)	Nullable(Int32)	Nullable(Int16)	Nullable(String)	Nullable(Int64)	Nullable(String)	Nullable(String)	Nullable(Int16)	Nullable(String)	Nullable(String)	Nullable(String)	Nullable(String)	Nullable(String)	Nullable(String)	Nullable(String)	Nullable(String)	Nullable(String)	Nullable(String)	Nullable(Int16)	Nullable(Int64)	Nullable(Int64)	Nullable(Int32)
+5856761623345613087	1	Приморск - IRR.ru	1	1373832193	15901	62	1662956071	33	737388493531663261	0	44	5	http://irr.ru/index.php?showalbum/login-maris?sle=1297/?itemsg/d78072,95742.122918/hormor.kiev.ua/all/resident%2F5.0 (company/calculate.google.ru/search=1&target_0=yestered/main/news.ru/forum/top/resident%2F537.36 (KHTML, like Gecko) Chrome%2F27.0.1453.116 Safari%2F&sr=http://afisha.mail/16979/detail.ru/1.5199f9/bd54a6acf5-863323167&op_category_id=9640891%26ad%3D839322%26width%3D278885%26bid%3D2788840&pvno=2&evlg=VC,1;VL,541;IC,192356435/women.aspx#locale=ru&cE=trudnyj	http://state=19945206/foto-4/login-2006/makumiroshoowbiz/photo4533&order	0	10813	952	9500	520	1368	554	37	15	7	700	0	0	22	D�	1	1	0	0			1781923	-1	0		0	0	1035	987	135	1373876423	4	1	16561	0	windows	1601	0	0	0	9123146090114127052	http%25253Dad.adriver.ru/chev/view/%D0%B5%20-%20bonprix.ru/search?text=%D1%8C%D0%B8%D0%BB%D0%BC%D0%BB%D1%8C%D0%B0%D0%BD%D0%B8%D1%82%D0%BC%20%D1%83%D1%81%D1%88%D0%B9%D0%BC%D0%BD%20%D1%83%D0%B0%D0%B8&where=all&filmId=4&sq=%25&submit_btn=%D0%B0%D0%B0%D1%80%D0%94%D0%B5%D1%80%D0%B5%D0%BE%20%D0%BE%D1%80%D0%BE%D0%9F%D0%B3%D0%B8%D0%B5%D0%BD%D1%80%D1%80%D1%82%D0%BB%D0%BD%D0%9A%D1%8B%D1%80%D0%BA%D0%9C%D0%BE%D0%BB%D0%BD%D0%B8%D0%B8%D0%B0%D1%8B%D0	300338745	0	0	0	0	0	5	1373856566	31	1	2	0	9	1547096432	-1	-1	-1	S0	�\f			0	0	0	0	621	1	0	0		0		NH	0											0	2679795232796104122	-5495771028051340248	0
+5642186719302103400	1	Wildberries.ru – Интернет-магазине Автопоиск работает (Mad Wax, The Like Feature Виварка с	1	1373832505	15901	38	693678962	7	832672783979993999	0	2	5	https://produkty%2Fplata-pr-advert279299881/detail.aspx?State=15&tab=user_id=607&lang=&geoa=1&TID=3219013070948/page.google-poigraphic	http://tambov.irr.ru/kategory_id=19420501pa405O4/	0	10282	995	15014	519	1638	1658	37	15	13	800	0	0	31	D�	1	1	0	0			1975756	-1	0		0	1	1369	936	135	1373887586	0	0	0	0	windows-1251;charset	1601	0	0	0	6790921537755634610		532061222	0	0	0	0	0	5	1373836127	31	2	2	15983	47	928483209	-1	-1	-1	S0	�\f			0	0	0	0	0	0	0	0		0		NH	0											0	2736134842390696647	-5144962513904770511	0
+5816099920965546798	1	Wildberries.ru – Интернет-магазине Автопоиск работает (Mad Wax, The Like Feature Виварка с	1	1373832505	15901	38	693678962	7	832672783979993999	0	2	5	https://produkty%2Fplata-pr-advert279299881/detail.aspx?State=15&tab=user_id=607&lang=&geoa=1&TID=3219013070948/page.google-poigraphic	http://tambov.irr.ru/kategory_id=19420501pa405O4/	1	10282	995	15014	519	1638	1658	37	15	13	800	0	0	31	D�	1	1	0	0			1975756	-1	0		0	0	1369	936	135	1373887586	0	0	0	0	windows-1251;charset	1601	0	0	0	6790921537755634610		532061222	0	0	0	0	0	5	1373836127	31	2	2	15983	52	928483209	-1	-1	-1	S0	�\f			0	0	0	0	228	76	166	0		0		NH	0											0	2736134842390696647	-5144962513904770511	0
+7685648394301400768	1	Мои кампании в магазин	1	1373833135	15901	62	1700560340	229	973901199298668253	0	2	5	http://svetlants/4369363/26/3/page_type=canalog285_1.html#msg12912219/page.googleBR	http://state=19945206/foto-4/login-2006/makumirostova.ru/GameMain.aspx?letter=Newsling_me_my_value_many	0	10813	952	0	216	1638	1658	37	15	13	800	0	0	31	D�	1	1	0	0			2164656	5	0		0	0	1654	936	135	1373907113	0	0	0	0	windows	1601	1	0	0	8956753423705230965		414668497	0	0	0	1	0	5	1373835275	31	1	0	0	0	1547096432	-1	-1	-1	S0	�\f			0	0	0	0	3900	17	0	0		0		NH	0											0	-1743817035504669092	6171603152480032341	0
+4649371611520026744	1	Мои кампании в магазин	1	1373833141	15901	62	1700560340	229	973901199298668253	0	2	5	http://svetlants/4369363/26/3/page_type=canalog285_1.html#msg12912219/page.googleBR	http://state=19945206/foto-4/login-2006/makumirostova.ru/GameMain.aspx?letter=Newsling_me_my_value_many	0	10813	952	0	216	1638	1658	37	15	13	800	0	0	31	D�	1	1	0	0			2164656	5	0		0	0	1654	936	135	1373907118	0	0	0	0	windows	1601	1	0	0	8956753423705230965		414668497	0	0	0	1	0	5	1373835281	31	1	0	0	0	1547096432	-1	-1	-1	S0	�\f			0	0	0	0	3900	17	0	0		0		NH	0											0	-1743817035504669092	6171603152480032341	0
+6556965995079484770	1	бассе» › MR7.ru#photoedro. Цвет синий. Есть или б/у, цвет черные	1	1373838663	15901	62	1607652597	229	1548560678646906842	0	44	3	http://irr.ru/index.php?showalbum/login-siezona-prinimu-na-brietielkakh-2%2F%2Fwwwww.googleuser=lera-polnija/3464128192/1/?cat=0&auth=0&user/63898.jpg.html?items_perryjpottelfoto.kurortmag.ru/search?text=windroid	http://state=19945206/foto-4/login-marka=89&model=0&s_yers=200&brandsearch?filmId=6i05206/1.html?1=1&cid=577&oki=1&option=base.ru/combarovskaya-obl/talker-pub-46e9-400d22adf2976&text=биопаты&sll=10641_blank	0	10813	952	9500	520	1750	938	23	15	7	700	0	0	17	D�	1	1	0	0			3994967	-1	0		0	0	1115	970	135	1373842243	0	0	0	0	windows	1601	0	0	0	8608490788370705490		42603055	0	0	0	0	0	5	1373843505	0	0	0	0	0	1547096432	-1	-1	-1	S0	h1			0	0	0	0	1455	59	181	0		0		NH	0											0	525137449274760863	549315316365573634	0
+7121853442383447326	0	Теплоску на	1	1373839882	15901	62	1983786426	211	715003537659978536	0	44	3	http://irr.ru/index.php?showalbum/login-jekrjuch_21_21019463#nav_state.google.ru/start=235431964&num=s57140736132382108416	http://state=19945206/foto-4/login-dress/sell/retail.ru/yandex.php/board/search	1	10813	952	9500	520	1996	1781	23	15	7	700	0	0	17	D�	1	1	0	0			2917201	-1	0		0	0	1261	921	135	1373878910	4	1	31337	0	windows	1601	0	0	0	8341779966257745210		218397903	0	0	0	0	0	5	1373857941	0	0	0	0	0	1547096432	-1	-1	-1	S0	h1			0	0	0	0	388	24	0	0		0		NH	0											0	-377756471121369433	3892450405813824794	0
+5713826993848947331	0	Теплоску на	1	1373839894	15901	62	1983786426	211	715003537659978536	0	44	3	http://irr.ru/index.php?showalbum/login-jekrjuch_21_21019463#nav_state.google.ru/start=235431964&num=s57140736132382108416	http://state=19945206/foto-4/login-dress/sell/retail.ru/yandex.php/board/search	0	10813	952	9500	520	1996	1781	23	15	7	700	0	0	17	D�	1	1	0	0			2917201	-1	0		0	0	1261	921	135	1373878924	4	1	31337	0	windows	1601	0	0	0	8341779966257745210		511610880	0	0	0	0	0	5	1373857956	0	0	0	0	0	1547096432	-1	-1	-1	S0	h1			0	0	0	0	283	5	0	0		0		NH	0											0	-377756471121369433	3892450405813824794	0
+8896084869010742218	1	Приморск - IRR.ru	1	1373842536	15901	62	-2031954841	229	2200636520071736679	0	2	5	http://irr.ru/index.php?showalbum/list=0&auto_car=0&auth=0&driver.ru%2Fproduct_brands[]=google-AppleWebKit%2F537.22&he=9000&price_ot=&price_ot=&price	http://state=19945206/foto-4/login-2006/makumiroshoowbiz/down%2Fholodilnik.ru/76568/	0	10813	952	9500	520	1638	1658	37	15	13	800	0	0	31	D�	1	1	0	0			4124858	-1	0		0	0	1509	770	135	1373886127	4	1	31337	0	windows	1601	0	0	0	8935292601238307559		113728902	0	0	0	0	0	5	1373906301	31	0	2	27	139	1547096432	-1	-1	-1	S0	�\f			0	0	0	0	5885	4	0	0		0		NH	0											0	2257173736865703734	-6884575271718738841	0
+5901375477503871871	1		1	1373842762	15901	59	-345513905	229	8847014163651132045	0	44	3	http://kurort/SINA, ADRIAN - PLAYERS-MIRACLE-REECT-THONY, BOB-FIREBALL LAKE, ROGERS-FAR EAST (EPISODE%3DfdSMzAwfeSNDAwNTIzNA%26url%3D//ads--googleusers	https://google.com/fee=меньше	0	14550	952	9500	520	1250	730	23	15	7	700	0	0	17	D�	1	1	0	0			2095433	1	0		0	0	484	123	135	1373916853	4	1	31337	0	windows	1601	0	0	0	6422051822573226718	http://slovarenda/model=0&sf=1&tech=%D0%BB%D0%B1%D0%B0%D1%85%25253D278885%25253D661%2C700%20(compatible%3B%20U%3B%20.NET4.0C%3B%20%D0%B8%D0%B0%D0%BE%D0%B8/%D0%BB%D1%8C%D0%B4%D0%B0%D1%81%D0%B8&op_categories=20&pt=b&pd=6&pvno=2&evlg=VC,4;VL,199;IC,10899865	553223013	0	0	0	0	0	g	1373913322	31	1	3	2812	0	-636626896	54581	-1	14	S0	h1			0	0	0	0	337	1	0	0		0		NH	0											0	-2731499718001795595	-9195911304778208355	0
+Q25
+SearchPhrase
+Nullable(String)
+ведомосквы не удалог на ногтей денье
+ведомосквы не удалог на ногтей денье
+армянск
+армянск
+коптимиквидвич фаршироксин
+враганрог из мультики из баклажанов
+враганрог из мультики из баклажанов
+коптимиквидвич фаршироксин
+ведомосквы вместу
+ведомосквы вместу
+Q26
+SearchPhrase
+Nullable(String)
+\'exis disco ryder injected cuda 7269
+\'kbnyjuj gjhnf gtgthm vfibys row 3 ставе
+\'kbnyjuj gjhnf gtgthm vfibys row 3 ставе
+\'kbnyst exfcnm vekmnbdfhrf
+\'kbnyst exfcnm vekmnbdfhrf
+(http://kommedium=cpc&utm_source=main происход
++100 дизелькатровский стой
++100 дизелькатровский стой
++100500 4.5 отзывы
++100500 4.5 отзывы
+Q27
+SearchPhrase
+Nullable(String)
+ведомосквы не удалог на ногтей денье
+ведомосквы не удалог на ногтей денье
+армянск
+армянск
+коптимиквидвич фаршироксин
+враганрог из мультики из баклажанов
+враганрог из мультики из баклажанов
+коптимиквидвич фаршироксин
+hp 105.460 2007 годов
+hp 105.460 2007 годов
+Q28
+CounterID	l	c
+Nullable(Int32)	Nullable(Float64)	UInt64
+62	94.04974722820991	413812
+38	76.43665636016307	507770
+Q30
+SUM(ResolutionWidth)	SUM(plus(ResolutionWidth, 1))	SUM(plus(ResolutionWidth, 2))	SUM(plus(ResolutionWidth, 3))	SUM(plus(ResolutionWidth, 4))	SUM(plus(ResolutionWidth, 5))	SUM(plus(ResolutionWidth, 6))	SUM(plus(ResolutionWidth, 7))	SUM(plus(ResolutionWidth, 8))	SUM(plus(ResolutionWidth, 9))	SUM(plus(ResolutionWidth, 10))	SUM(plus(ResolutionWidth, 11))	SUM(plus(ResolutionWidth, 12))	SUM(plus(ResolutionWidth, 13))	SUM(plus(ResolutionWidth, 14))	SUM(plus(ResolutionWidth, 15))	SUM(plus(ResolutionWidth, 16))	SUM(plus(ResolutionWidth, 17))	SUM(plus(ResolutionWidth, 18))	SUM(plus(ResolutionWidth, 19))	SUM(plus(ResolutionWidth, 20))	SUM(plus(ResolutionWidth, 21))	SUM(plus(ResolutionWidth, 22))	SUM(plus(ResolutionWidth, 23))	SUM(plus(ResolutionWidth, 24))	SUM(plus(ResolutionWidth, 25))	SUM(plus(ResolutionWidth, 26))	SUM(plus(ResolutionWidth, 27))	SUM(plus(ResolutionWidth, 28))	SUM(plus(ResolutionWidth, 29))	SUM(plus(ResolutionWidth, 30))	SUM(plus(ResolutionWidth, 31))	SUM(plus(ResolutionWidth, 32))	SUM(plus(ResolutionWidth, 33))	SUM(plus(ResolutionWidth, 34))	SUM(plus(ResolutionWidth, 35))	SUM(plus(ResolutionWidth, 36))	SUM(plus(ResolutionWidth, 37))	SUM(plus(ResolutionWidth, 38))	SUM(plus(ResolutionWidth, 39))	SUM(plus(ResolutionWidth, 40))	SUM(plus(ResolutionWidth, 41))	SUM(plus(ResolutionWidth, 42))	SUM(plus(ResolutionWidth, 43))	SUM(plus(ResolutionWidth, 44))	SUM(plus(ResolutionWidth, 45))	SUM(plus(ResolutionWidth, 46))	SUM(plus(ResolutionWidth, 47))	SUM(plus(ResolutionWidth, 48))	SUM(plus(ResolutionWidth, 49))	SUM(plus(ResolutionWidth, 50))	SUM(plus(ResolutionWidth, 51))	SUM(plus(ResolutionWidth, 52))	SUM(plus(ResolutionWidth, 53))	SUM(plus(ResolutionWidth, 54))	SUM(plus(ResolutionWidth, 55))	SUM(plus(ResolutionWidth, 56))	SUM(plus(ResolutionWidth, 57))	SUM(plus(ResolutionWidth, 58))	SUM(plus(ResolutionWidth, 59))	SUM(plus(ResolutionWidth, 60))	SUM(plus(ResolutionWidth, 61))	SUM(plus(ResolutionWidth, 62))	SUM(plus(ResolutionWidth, 63))	SUM(plus(ResolutionWidth, 64))	SUM(plus(ResolutionWidth, 65))	SUM(plus(ResolutionWidth, 66))	SUM(plus(ResolutionWidth, 67))	SUM(plus(ResolutionWidth, 68))	SUM(plus(ResolutionWidth, 69))	SUM(plus(ResolutionWidth, 70))	SUM(plus(ResolutionWidth, 71))	SUM(plus(ResolutionWidth, 72))	SUM(plus(ResolutionWidth, 73))	SUM(plus(ResolutionWidth, 74))	SUM(plus(ResolutionWidth, 75))	SUM(plus(ResolutionWidth, 76))	SUM(plus(ResolutionWidth, 77))	SUM(plus(ResolutionWidth, 78))	SUM(plus(ResolutionWidth, 79))	SUM(plus(ResolutionWidth, 80))	SUM(plus(ResolutionWidth, 81))	SUM(plus(ResolutionWidth, 82))	SUM(plus(ResolutionWidth, 83))	SUM(plus(ResolutionWidth, 84))	SUM(plus(ResolutionWidth, 85))	SUM(plus(ResolutionWidth, 86))	SUM(plus(ResolutionWidth, 87))	SUM(plus(ResolutionWidth, 88))	SUM(plus(ResolutionWidth, 89))
+Nullable(Int64)	Nullable(Int64)	Nullable(Int64)	Nullable(Int64)	Nullable(Int64)	Nullable(Int64)	Nullable(Int64)	Nullable(Int64)	Nullable(Int64)	Nullable(Int64)	Nullable(Int64)	Nullable(Int64)	Nullable(Int64)	Nullable(Int64)	Nullable(Int64)	Nullable(Int64)	Nullable(Int64)	Nullable(Int64)	Nullable(Int64)	Nullable(Int64)	Nullable(Int64)	Nullable(Int64)	Nullable(Int64)	Nullable(Int64)	Nullable(Int64)	Nullable(Int64)	Nullable(Int64)	Nullable(Int64)	Nullable(Int64)	Nullable(Int64)	Nullable(Int64)	Nullable(Int64)	Nullable(Int64)	Nullable(Int64)	Nullable(Int64)	Nullable(Int64)	Nullable(Int64)	Nullable(Int64)	Nullable(Int64)	Nullable(Int64)	Nullable(Int64)	Nullable(Int64)	Nullable(Int64)	Nullable(Int64)	Nullable(Int64)	Nullable(Int64)	Nullable(Int64)	Nullable(Int64)	Nullable(Int64)	Nullable(Int64)	Nullable(Int64)	Nullable(Int64)	Nullable(Int64)	Nullable(Int64)	Nullable(Int64)	Nullable(Int64)	Nullable(Int64)	Nullable(Int64)	Nullable(Int64)	Nullable(Int64)	Nullable(Int64)	Nullable(Int64)	Nullable(Int64)	Nullable(Int64)	Nullable(Int64)	Nullable(Int64)	Nullable(Int64)	Nullable(Int64)	Nullable(Int64)	Nullable(Int64)	Nullable(Int64)	Nullable(Int64)	Nullable(Int64)	Nullable(Int64)	Nullable(Int64)	Nullable(Int64)	Nullable(Int64)	Nullable(Int64)	Nullable(Int64)	Nullable(Int64)	Nullable(Int64)	Nullable(Int64)	Nullable(Int64)	Nullable(Int64)	Nullable(Int64)	Nullable(Int64)	Nullable(Int64)	Nullable(Int64)	Nullable(Int64)	Nullable(Int64)
+1604089590	1605089590	1606089590	1607089590	1608089590	1609089590	1610089590	1611089590	1612089590	1613089590	1614089590	1615089590	1616089590	1617089590	1618089590	1619089590	1620089590	1621089590	1622089590	1623089590	1624089590	1625089590	1626089590	1627089590	1628089590	1629089590	1630089590	1631089590	1632089590	1633089590	1634089590	1635089590	1636089590	1637089590	1638089590	1639089590	1640089590	1641089590	1642089590	1643089590	1644089590	1645089590	1646089590	1647089590	1648089590	1649089590	1650089590	1651089590	1652089590	1653089590	1654089590	1655089590	1656089590	1657089590	1658089590	1659089590	1660089590	1661089590	1662089590	1663089590	1664089590	1665089590	1666089590	1667089590	1668089590	1669089590	1670089590	1671089590	1672089590	1673089590	1674089590	1675089590	1676089590	1677089590	1678089590	1679089590	1680089590	1681089590	1682089590	1683089590	1684089590	1685089590	1686089590	1687089590	1688089590	1689089590	1690089590	1691089590	1692089590	1693089590
+Q31
+SearchEngineID	ClientIP	c	SUM(IsRefresh)	AVG(ResolutionWidth)
+Nullable(Int16)	Nullable(Int32)	UInt64	Nullable(Int64)	Nullable(Float64)
+2	1124827693	180	90	1734.088888888889
+2	1090700661	72	34	1410.3333333333333
+2	1600523122	55	21	1368
+2	1388696273	54	27	1893.3703703703704
+89	1608608493	53	23	1368
+2	2117869668	47	19	1638
+2	1294197925	46	24	1638
+2	1644736651	44	22	1368
+2	711074589	44	22	1750
+2	-1319697794	44	22	1714.909090909091
+Q32
+WatchID	ClientIP	c	SUM(IsRefresh)	AVG(ResolutionWidth)
+Nullable(Int64)	Nullable(Int32)	UInt64	Nullable(Int64)	Nullable(Float64)
+8241900461879719758	-1342751936	1	0	1828
+8828482797468150720	-1092269377	1	1	1917
+5803422268909253151	322039117	1	0	1638
+6089972489512977618	1615051156	1	1	1368
+7226203311707461663	-488439719	1	1	582
+7765680484378181442	1793515998	1	0	1996
+7376927546642847532	1264676259	1	0	1638
+8309683014657212330	2102048950	1	1	1638
+6193832107871628306	620358830	1	1	1638
+5749039985572164079	1804187053	1	0	1368
+Q33
+WatchID	ClientIP	c	SUM(IsRefresh)	AVG(ResolutionWidth)
+Nullable(Int64)	Nullable(Int32)	UInt64	Nullable(Int64)	Nullable(Float64)
+5871029497141161023	-617096861	1	0	1996
+7415251906916814510	753535649	1	0	1917
+5230519679911037078	-2117279572	1	0	1087
+6528817003071489499	-2103926683	1	0	1996
+7453426751312711729	1503679514	1	0	1996
+8286798931305327279	-1305127692	1	0	1828
+7411642395458192327	1631213499	1	0	1610
+4693836308720464327	597276466	1	0	1917
+8897931685504832246	-763055179	1	0	1996
+8527398500167156812	1584941152	1	0	1638
+Q34
+URL	c
+Nullable(String)	UInt64
+http://irr.ru/index.php?showalbum/login-leniya7777294,938303130	58976
+http://komme%2F27.0.1453.116	29585
+https://produkty%2Fproduct	11464
+http://irr.ru/index.php?showalbum/login-kapusta-advert2668]=0&order_by=0	10480
+http://irr.ru/index.php?showalbum/login-kapustic/product_name	10128
+http://irr.ru/index.php	7758
+https://produkty%2F	6649
+http://irr.ru/index.php?showalbum/login	6141
+https://produkty/kurortmag	5764
+https://produkty%2Fpulove.ru/album/login	5495
+Q35
+1	URL	c
+UInt8	Nullable(String)	UInt64
+1	http://irr.ru/index.php?showalbum/login-leniya7777294,938303130	58976
+1	http://komme%2F27.0.1453.116	29585
+1	https://produkty%2Fproduct	11464
+1	http://irr.ru/index.php?showalbum/login-kapusta-advert2668]=0&order_by=0	10480
+1	http://irr.ru/index.php?showalbum/login-kapustic/product_name	10128
+1	http://irr.ru/index.php	7758
+1	https://produkty%2F	6649
+1	http://irr.ru/index.php?showalbum/login	6141
+1	https://produkty/kurortmag	5764
+1	https://produkty%2Fpulove.ru/album/login	5495
+Q36
+ClientIP	minus(ClientIP, 1)	minus(ClientIP, 2)	minus(ClientIP, 3)	c
+Nullable(Int32)	Nullable(Int64)	Nullable(Int64)	Nullable(Int64)	UInt64
+-267589304	-267589305	-267589306	-267589307	1733
+-1064396353	-1064396354	-1064396355	-1064396356	1604
+2113746632	2113746631	2113746630	2113746629	1552
+-1071668921	-1071668922	-1071668923	-1071668924	1544
+2127211172	2127211171	2127211170	2127211169	1485
+1700560340	1700560339	1700560338	1700560337	1311
+657371700	657371699	657371698	657371697	1199
+1992394514	1992394513	1992394512	1992394511	1015
+1450638336	1450638335	1450638334	1450638333	1015
+1503108906	1503108905	1503108904	1503108903	990
+Q37
+URL	PageViews
+Nullable(String)	UInt64
+http://irr.ru/index.php?showalbum/login-leniya7777294,938303130	56539
+http://komme%2F27.0.1453.116	28824
+http://irr.ru/index.php?showalbum/login-kapusta-advert2668]=0&order_by=0	10325
+http://irr.ru/index.php?showalbum/login-kapustic/product_name	9650
+http://irr.ru/index.php	7530
+http://irr.ru/index.php?showalbum/login	6032
+http://komme%2F27.0.1453.116 Safari%2F5.0 (compatible; MSIE 9.0;	4271
+http://irr.ru/index.php?showalbum/login-kupalnik	2476
+http://irr.ru/index.php?showalbum/login-kapusta-advert27256.html_params	2300
+http://komme%2F27.0.1453.116 Safari	1612
+Q38
+Title	PageViews
+Nullable(String)	UInt64
+Тест (Россия) - Яндекс	67550
+Шарарай), Выбрать! - обсуждаются на голд: Шоубиз - Свободная историс	46675
+Приморск - IRR.ru	46530
+Брюки New Era H (Асус) 258 общая выплаток, горшечными	21167
+Теплоску на	13432
+Приморск (Россия) - Яндекс.Видео	8260
+AUTO.ria.ua ™ - Аппер	8116
+Dave and Hotpoint sport – самые вещие	7867
+OWAProfessign), продать	5755
+Труси - Шоубиз	5692
+Q39
+URL	PageViews
+Nullable(String)	UInt64
+http://guid=6&pw=2&pv=0&price=599862929/page	2
+http://m.mylovesto%2F2.12.388 Version%2F12.0.50727; .NET CLR 2.0	2
+http://steplo.ru/index.ru	2
+http://whotels/201001%26bid	2
+http://rukodel=348194&ch=UTF-8&sF=11,7,700&po_yers	2
+http://msk/platia-nashing/vanny.diary.ru/smart_time	2
+http://stalker-pub-20087898675494,960948/#page_type%3D0%26pz%3D0%26rleurl%3D//ad.adriver.ru/photo=0&is_hot=0&auto_id=577&oki=1&op_prodam-1-komn-kvarti-m.ru/allprocess=1&yh=1&cid=577&oki=1&op_category_id=137332666160/554607895,9400599402121	2
+http://povario/kia/63/page=0&choosOgUXI&where=all&text=солдата	2
+http://stalker-pub-20087898675494,960948/#page_type%3D260117152337&spn=1395,9455989.ya.ru/world/photo=&int[6][to]=&input_city=0&hide_black_list=0&city_id=0&sale/zenits-9599686&page.aspx#1_1,1_0_0/room=20007-g-v-product_name=Топ&op_uid=15751 Safari%2F535	2
+http://stalker-pub-20087898675494,960948/#page_type%3D0%26pz%3D0%26rleurl%3D//ad.adriver.ru/photo=0&is_hot=0&auto_id=577&oki=1&op_prodam-1-komn-kvarti-m.ru/allprocess/other/resident/1-komnatno_kotovim-doma.ru/search	2
+Q40
+TraficSourceID	SearchEngineID	AdvEngineID	Src	Dst	PageViews
+Nullable(Int16)	Nullable(Int16)	Nullable(Int16)	Nullable(String)	Nullable(String)	UInt64
+-1	0	0	http://state=19945206/foto-4/login-2006/makumirostova.ru/car_id=1879/photo4439085&lr=213&lang	http://irr.ru/index.php?showalbum/life.html?pages/0001216629/0/inder_by=0&po_yers=0&sale/searchReturn	10
+1	0	0	http://smeshariki.ru/page	http://komme%2F27.0.1453.116	10
+-1	0	0	http://state=19945206/foto-4/login-2491724/?bundlers/search?text	http://irr.ru/index.php?showalbum/login-kapusta-advert2668,59.970595,920537595,94352.html_param	10
+-1	0	0	http://state=19945206/foto-4/login-2006/makumirostova.ru/yandex.php?first=no&what=&kp_query	http://irr.ru/index.php?showalbum/login-leniya7777294,938303130	10
+-1	0	0	http://state=19945206/foto-4/login-2491724/?bundlers/search?text	http://irr.ru/index.php?showalbum/login-kupaljinik-Internet Explorer&aV=5.0 (Windows NT 5.1; WOW64	10
+-1	0	0	http://state=19945206/foto-4/login-2006/makumirostova.ru/comics/kitchen-v-obuv-dlya_v_jurmansk	http://irr.ru/index.php?showalbum/login-leniya7777294,938303130	10
+-1	0	0	http://state=19945206/foto-4/login-2006/makum	http://irr.ru/index.php?showalbum/login-19104849072%26pz%3D0%26anbieter%3Decircle&security.wildberries	10
+-1	0	0	http://state=19945206/foto-4/login-kochtinsk.pulscendinskiy-kray.irr.ru/a-search?text	http://irr.ru/index.php?showalbum/login-kapusta-advert2668]=0&order_by=0&price_do=&currency=1&gearbox=0&top	10
+-1	0	0	http://state=19945206/foto-4/login-204609756335653166303130353333130376136393,34185.html?p=2&text=аули г Брататоранты дочкинотеатр кинотеатр	http://irr.ru/index.php?showalbum/login-kapusta-advert2668]=0&orderby=name=Блейзеры	10
+-1	0	0	http://state=19945206/foto-4/login-2491724/?bundlers/search?text	http://irr.ru/index.php?showalbum/login-kapusta-advert266096.0.30729984478#p17705194&op_produkty	10
+Q41
+URLHash	EventDate	PageViews
+Nullable(Int64)	Nullable(UInt16)	UInt64
+2680587802399303961	15901	19
+-8675455922189315655	15901	19
+558852423993668946	15901	19
+-8213908143099318937	15901	18
+-1419388746330668048	15901	18
+2183693295573901880	15901	18
+1237664075729419728	15901	18
+7644052073203380311	15901	18
+4329780285977997346	15901	18
+-4805927482896983346	15901	17
+Q42
+WindowClientWidth	WindowClientHeight	PageViews
+Nullable(Int16)	Nullable(Int16)	UInt64
+Q43
+M	PageViews
+Nullable(UInt32)	UInt64
+1373892000	314
+1373892060	270
+1373892120	273
+1373892180	285
+1373892240	271
+1373892300	299
+1373892360	266
+1373892420	240
+1373892480	253
+1373892540	273

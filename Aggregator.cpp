@@ -776,7 +776,7 @@ void NO_INLINE Aggregator::convertToBlockImplNotFinal(
 
 template <typename Filler>
 Block Aggregator::prepareBlockAndFill(
-    AggregatedDataVariants & /*data_variants*/,
+    AggregatedDataVariants & data_variants,
     bool final,
     size_t rows,
     Filler && filler) const
@@ -798,10 +798,8 @@ Block Aggregator::prepareBlockAndFill(
 
             /// The ColumnAggregateFunction column captures the shared ownership of the arena with the aggregate function states.
             auto & column_aggregate_func = *aggregate_columns[i];
-#if 0
-            for (auto & pool : data_variants.aggregates_pools)
+            for (const auto & pool : data_variants.aggregates_pools)
                 column_aggregate_func.addArena(pool);
-#endif
             aggregate_columns_data[i] = &column_aggregate_func.getData();
             aggregate_columns_data[i]->Reserve(rows).ok();
         }

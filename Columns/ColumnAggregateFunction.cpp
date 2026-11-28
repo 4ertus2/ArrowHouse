@@ -22,7 +22,7 @@ ColumnAggregateFunction::~ColumnAggregateFunction()
 {
     if (!func->hasTrivialDestructor() && !src)
     {
-        auto & arr = getData();
+        auto arr = getData();
         for (int64_t i = 0; i < arr.length(); ++i)
             func->destroy(reinterpret_cast<AggregateDataPtr>(arr.Value(i)));
     }

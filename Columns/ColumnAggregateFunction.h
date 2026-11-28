@@ -76,13 +76,11 @@ private:
 class ColumnAggregateFunction final : public arrow::ExtensionArray
 {
 private:
-#if 0
     /// Arenas used by function states that are created elsewhere. We own these
     /// arenas in the sense of extending their lifetime, but do not modify them.
-    /// Even reading these arenas is unsafe, because they may be shared with
-    /// other data blocks and modified by other threads concurrently.
+    /// Aggregate states with arena-allocated data (for example MIN(String))
+    /// keep pointers into these arenas after the aggregation thread is gone.
     ConstArenas foreign_arenas;
-#endif
     /// Used for destroying states and for finalization of values.
     AggregateFunctionPtr func;
 
@@ -103,7 +101,11 @@ public:
 
     ~ColumnAggregateFunction() override;
 
-    const arrow::UInt64Array & getData() const { return static_cast<arrow::UInt64Array &>(*storage()); }
+    void addArena(const ConstArenaPtr & arena) { foreign_arenas.push_back(arena); }
+
+    /// `storage()` creates a temporary array, so return a copy that keeps the
+    /// typed array object alive for the caller. The underlying buffers are shared.
+    arrow::UInt64Array getData() const { return static_cast<const arrow::UInt64Array &>(*storage()); }
     const AggregateDataPtr * rawData() const { return reinterpret_cast<const AggregateDataPtr *>(getData().raw_values()); }
 };
 
@@ -134,13 +136,19 @@ public:
 
     arrow::UInt64Builder & getData() { return static_cast<arrow::UInt64Builder &>(*this); }
 
+    void addArena(const ArenaPtr & arena) { arenas.push_back(arena); }
+
 private:
     std::shared_ptr<arrow::Array> makeArray(arrow::OwnedArrayPtr owner) override
     {
-        return std::make_shared<ColumnAggregateFunction>(std::make_shared<arrow::ArrayData>(data_type, std::move(owner)));
+        auto column = std::make_shared<ColumnAggregateFunction>(std::make_shared<arrow::ArrayData>(data_type, std::move(owner)));
+        for (const auto & arena : arenas)
+            column->addArena(arena);
+        return column;
     }
 
     std::shared_ptr<DataTypeAggregateFunction> data_type;
+    ConstArenas arenas;
 };
 
 }

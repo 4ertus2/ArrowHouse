@@ -186,224 +186,197 @@ arrow::Result<arrow::ArrayPtr> FilterArray(const arrow::ArrayPtr & column, const
 namespace AH
 {
 
-const char * getFunctionName(EOperation op)
+const char * getFunctionName(Operation op)
 {
     switch (op)
     {
-        case EOperation::CastBoolean:
-        case EOperation::CastInt8:
-        case EOperation::CastInt16:
-        case EOperation::CastInt32:
-        case EOperation::CastInt64:
-        case EOperation::CastUInt8:
-        case EOperation::CastUInt16:
-        case EOperation::CastUInt32:
-        case EOperation::CastUInt64:
-        case EOperation::CastFloat:
-        case EOperation::CastDouble:
-        case EOperation::CastBinary:
-        case EOperation::CastFixedSizeBinary:
-        case EOperation::CastString:
-        case EOperation::CastTimestamp:
+        case Operation::CastBoolean:
+        case Operation::CastInt8:
+        case Operation::CastInt16:
+        case Operation::CastInt32:
+        case Operation::CastInt64:
+        case Operation::CastUInt8:
+        case Operation::CastUInt16:
+        case Operation::CastUInt32:
+        case Operation::CastUInt64:
+        case Operation::CastFloat:
+        case Operation::CastDouble:
+        case Operation::CastBinary:
+        case Operation::CastFixedSizeBinary:
+        case Operation::CastString:
+        case Operation::CastTimestamp:
             return "cast";
 
-        case EOperation::IsValid:
-            return "is_valid";
-        case EOperation::IsNull:
-            return "is_null";
+        case Operation::IsValid: return "is_valid";
+        case Operation::IsNull: return "is_null";
 
-        case EOperation::Equal:
-            return "equal";
-        case EOperation::NotEqual:
-            return "not_equal";
-        case EOperation::Less:
-            return "less";
-        case EOperation::LessEqual:
-            return "less_equal";
-        case EOperation::Greater:
-            return "greater";
-        case EOperation::GreaterEqual:
-            return "greater_equal";
+        case Operation::Equal: return "equal";
+        case Operation::NotEqual: return "not_equal";
+        case Operation::Less: return "less";
+        case Operation::LessEqual: return "less_equal";
+        case Operation::Greater: return "greater";
+        case Operation::GreaterEqual: return "greater_equal";
 
-        case EOperation::Invert:
-            return "invert";
-        case EOperation::And:
-            return "and";
-        case EOperation::Or:
-            return "or";
-        case EOperation::Xor:
-            return "xor";
+        case Operation::Invert: return "invert";
+        case Operation::And: return "and";
+        case Operation::Or: return "or";
+        case Operation::Xor: return "xor";
 
-        case EOperation::Add:
-            return "add";
-        case EOperation::Subtract:
-            return "subtract";
-        case EOperation::Multiply:
-            return "multiply";
-        case EOperation::Divide:
-            return "divide";
-        case EOperation::Modulo:
-            return "modulo";
-        case EOperation::Abs:
-            return "abs";
-        case EOperation::Negate:
-            return "negate";
-        case EOperation::AddNotNull:
-            return "add_checked";
-        case EOperation::SubtractNotNull:
-            return "subtract_checked";
-        case EOperation::MultiplyNotNull:
-            return "multiply_checked";
-        case EOperation::DivideNotNull:
-            return "divide_checked";
+        case Operation::Add: return "add";
+        case Operation::Subtract: return "subtract";
+        case Operation::Multiply: return "multiply";
+        case Operation::Divide: return "divide";
+        case Operation::Modulo: return "modulo";
+        case Operation::Abs: return "abs";
+        case Operation::Negate: return "negate";
+        case Operation::AddNotNull: return "add_checked";
+        case Operation::SubtractNotNull: return "subtract_checked";
+        case Operation::MultiplyNotNull: return "multiply_checked";
+        case Operation::DivideNotNull: return "divide_checked";
 
-        case EOperation::BinaryLength:
-            return "binary_length";
-        case EOperation::MatchSubstring:
-            return "match_substring";
-        case EOperation::MatchLike:
-            return "match_like";
-        case EOperation::StartsWith:
-            return "starts_with";
-        case EOperation::EndsWith:
-            return "ends_with";
+        case Operation::BinaryLength: return "binary_length";
+        case Operation::MatchSubstring: return "match_substring";
+        case Operation::MatchLike: return "match_like";
+        case Operation::StartsWith: return "starts_with";
+        case Operation::EndsWith: return "ends_with";
 
-        case EOperation::Floor:
-            return "floor";
-        case EOperation::Ceil:
-            return "ceil";
-        case EOperation::Trunc:
-            return "trunc";
-        case EOperation::Round:
-            return "round";
+        case Operation::If: return "if_else";
+        case Operation::IsIn: return "is_in";
+        case Operation::ExtractMinute: return "minute";
+        case Operation::DateTruncMinute: return "floor_temporal";
 
-        default:
-            break;
+        case Operation::Floor: return "floor";
+        case Operation::Ceil: return "ceil";
+        case Operation::Trunc: return "trunc";
+        case Operation::Round: return "round";
+
+        case Operation::Unspecified:
+        case Operation::Constant: return "";
     }
     return "";
 }
 
-EOperation validateOperation(EOperation op, uint32_t argsSize)
+Operation validateOperation(Operation op, uint32_t argsSize)
 {
     switch (op)
     {
-        case EOperation::Equal:
-        case EOperation::NotEqual:
-        case EOperation::Less:
-        case EOperation::LessEqual:
-        case EOperation::Greater:
-        case EOperation::GreaterEqual:
-        case EOperation::And:
-        case EOperation::Or:
-        case EOperation::Xor:
-        case EOperation::Add:
-        case EOperation::Subtract:
-        case EOperation::Multiply:
-        case EOperation::Divide:
-        case EOperation::Modulo:
-        case EOperation::AddNotNull:
-        case EOperation::SubtractNotNull:
-        case EOperation::MultiplyNotNull:
-        case EOperation::DivideNotNull:
-            return argsSize == 2 ? op : EOperation::Unspecified;
+        case Operation::Equal:
+        case Operation::NotEqual:
+        case Operation::Less:
+        case Operation::LessEqual:
+        case Operation::Greater:
+        case Operation::GreaterEqual:
+        case Operation::And:
+        case Operation::Or:
+        case Operation::Xor:
+        case Operation::Add:
+        case Operation::Subtract:
+        case Operation::Multiply:
+        case Operation::Divide:
+        case Operation::Modulo:
+        case Operation::AddNotNull:
+        case Operation::SubtractNotNull:
+        case Operation::MultiplyNotNull:
+        case Operation::DivideNotNull:
+            return argsSize == 2 ? op : Operation::Unspecified;
 
-        case EOperation::CastBoolean:
-        case EOperation::CastInt8:
-        case EOperation::CastInt16:
-        case EOperation::CastInt32:
-        case EOperation::CastInt64:
-        case EOperation::CastUInt8:
-        case EOperation::CastUInt16:
-        case EOperation::CastUInt32:
-        case EOperation::CastUInt64:
-        case EOperation::CastFloat:
-        case EOperation::CastDouble:
-        case EOperation::CastBinary:
-        case EOperation::CastFixedSizeBinary:
-        case EOperation::CastString:
-        case EOperation::CastTimestamp:
-        case EOperation::IsValid:
-        case EOperation::IsNull:
-        case EOperation::BinaryLength:
-        case EOperation::Invert:
-        case EOperation::Abs:
-        case EOperation::Negate:
-        case EOperation::StartsWith:
-        case EOperation::EndsWith:
-        case EOperation::MatchSubstring:
-        case EOperation::MatchLike:
-            return argsSize == 1 ? op : EOperation::Unspecified;
+        case Operation::CastBoolean:
+        case Operation::CastInt8:
+        case Operation::CastInt16:
+        case Operation::CastInt32:
+        case Operation::CastInt64:
+        case Operation::CastUInt8:
+        case Operation::CastUInt16:
+        case Operation::CastUInt32:
+        case Operation::CastUInt64:
+        case Operation::CastFloat:
+        case Operation::CastDouble:
+        case Operation::CastBinary:
+        case Operation::CastFixedSizeBinary:
+        case Operation::CastString:
+        case Operation::CastTimestamp:
+        case Operation::IsValid:
+        case Operation::IsNull:
+        case Operation::BinaryLength:
+        case Operation::Invert:
+        case Operation::Abs:
+        case Operation::Negate:
+        case Operation::StartsWith:
+        case Operation::EndsWith:
+        case Operation::MatchSubstring:
+        case Operation::MatchLike:
+        case Operation::ExtractMinute:
+        case Operation::DateTruncMinute:
+            return argsSize == 1 ? op : Operation::Unspecified;
 
-        case EOperation::Floor:
-        case EOperation::Ceil:
-        case EOperation::Trunc:
-        case EOperation::Round:
+        case Operation::IsIn:
+            return argsSize == 1 ? op : Operation::Unspecified;
+        case Operation::If:
+            return argsSize == 3 ? op : Operation::Unspecified;
+
+        case Operation::Floor:
+        case Operation::Ceil:
+        case Operation::Trunc:
+        case Operation::Round:
             return op;
 
         default:
-            return EOperation::Unspecified;
+            return Operation::Unspecified;
     }
 }
 
-const char * getFunctionName(EAggregate op)
+const char * getFunctionName(Aggregate op)
 {
     switch (op)
     {
-        case EAggregate::Count:
+        case Aggregate::Count:
             return "count";
-        case EAggregate::Min:
-        case EAggregate::Max:
+        case Aggregate::Min:
+        case Aggregate::Max:
             return "min_max";
-        case EAggregate::Sum:
-            return "sum";
-        default:
-            break;
+        case Aggregate::Sum: return "sum";
+        case Aggregate::Avg: return "avg";
+        case Aggregate::CountDistinct: return "count_distinct";
+        case Aggregate::Unspecified:
+        case Aggregate::Some: return "";
     }
     return "";
 }
 
-const char * getHouseFunctionName(EAggregate op)
+const char * getHouseFunctionName(Aggregate op)
 {
     switch (op)
     {
-        case EAggregate::Some:
-            return "ch.any";
-        case EAggregate::Count:
-            return "ch.count";
-        case EAggregate::Min:
-            return "ch.min";
-        case EAggregate::Max:
-            return "ch.max";
-        case EAggregate::Sum:
-            return "ch.sum";
-        default:
-            break;
+        case Aggregate::Some: return "ch.any";
+        case Aggregate::Count: return "ch.count";
+        case Aggregate::Min: return "ch.min";
+        case Aggregate::Max: return "ch.max";
+        case Aggregate::Sum: return "ch.sum";
+        case Aggregate::Avg: return "ch.avg";
+        case Aggregate::CountDistinct: return "ch.count_distinct";
+        case Aggregate::Unspecified: return "";
     }
     return "";
+}
+
+AggFunctionId getAggregateFunctionId(Aggregate op)
+{
+    switch (op)
+    {
+        case Aggregate::Some: return AggFunctionId::AGG_ANY;
+        case Aggregate::Count: return AggFunctionId::AGG_COUNT;
+        case Aggregate::Min: return AggFunctionId::AGG_MIN;
+        case Aggregate::Max: return AggFunctionId::AGG_MAX;
+        case Aggregate::Sum: return AggFunctionId::AGG_SUM;
+        case Aggregate::Avg: return AggFunctionId::AGG_AVG;
+        case Aggregate::CountDistinct: return AggFunctionId::AGG_COUNT_DISTINCT;
+        case Aggregate::Unspecified: return AggFunctionId::AGG_UNSPECIFIED;
+    }
+    return AggFunctionId::AGG_UNSPECIFIED;
 }
 
 namespace
 {
-
-AggFunctionId GetHouseFunction(EAggregate op)
-{
-    switch (op)
-    {
-        case EAggregate::Some:
-            return AggFunctionId::AGG_ANY;
-        case EAggregate::Count:
-            return AggFunctionId::AGG_COUNT;
-        case EAggregate::Min:
-            return AggFunctionId::AGG_MIN;
-        case EAggregate::Max:
-            return AggFunctionId::AGG_MAX;
-        case EAggregate::Sum:
-            return AggFunctionId::AGG_SUM;
-        default:
-            break;
-    }
-    return AggFunctionId::AGG_UNSPECIFIED;
-}
 
 template <bool houseFunction, typename TOpId, typename TOptions>
 arrow::Result<arrow::Datum> CallFunctionById(
@@ -458,7 +431,7 @@ arrow::Result<arrow::Datum> CallHouseFunctionByAssign(
 GroupByOptions::Assign GetGroupByAssign(const AggregateAssign & assign)
 {
     GroupByOptions::Assign descr;
-    descr.function = GetHouseFunction(assign.GetOperation());
+    descr.function = getAggregateFunctionId(assign.GetOperation());
     descr.result_column = assign.GetName();
     descr.arguments = assign.GetArguments();
     return descr;
@@ -627,10 +600,17 @@ arrow::Status ProgramStep::applyAggregates(DatumBatch & batch, arrow::compute::E
             if (!funcOpts.has_nullable_key)
             {
                 auto column = batch.GetColumnByName(key);
-                if (!column.ok() || !column->is_array())
+                if (!column.ok())
+                    return column.status();
+                if (column->is_scalar())
+                    funcOpts.has_nullable_key = !column->scalar() || !column->scalar()->is_valid();
+                else if (column->is_array())
+                {
+                    auto array = column->make_array();
+                    funcOpts.has_nullable_key = array && array->MayHaveNulls();
+                }
+                else
                     return arrow::Status::Invalid("No suitable key for GROUP BY: '" + key + "'");
-                auto array = column->make_array();
-                funcOpts.has_nullable_key = array && array->MayHaveNulls();
             }
         }
 
@@ -669,13 +649,26 @@ arrow::Status ProgramStep::applyFilters(DatumBatch & batch) const
         if (!column.ok())
             return column.status();
         auto type = DatumType(*column);
-        if (!column->is_array() || !type || type->id() != arrow::Type::BOOL)
-            return arrow::Status::Invalid("Column '" + columnName + "' is not a boolean array.");
+        if (!type || type->id() != arrow::Type::BOOL)
+            return arrow::Status::Invalid("Column '" + columnName + "' is not a boolean column.");
 
-        auto boolColumn = std::static_pointer_cast<arrow::BooleanArray>(column->make_array());
+        arrow::ArrayPtr bool_array;
+        if (column->is_scalar())
+        {
+            auto expanded = arrow::MakeArrayFromScalar(*column->scalar(), batch.Rows);
+            if (!expanded.ok())
+                return expanded.status();
+            bool_array = *expanded;
+        }
+        else if (column->is_array())
+            bool_array = column->make_array();
+        else
+            return arrow::Status::Invalid("Column '" + columnName + "' is not a boolean column.");
+
+        auto boolColumn = std::static_pointer_cast<arrow::BooleanArray>(bool_array);
         std::vector<bool> next(static_cast<size_t>(boolColumn->length()));
         for (size_t i = 0; i < next.size(); ++i)
-            next[i] = boolColumn->Value(static_cast<int64_t>(i)) != 0;
+            next[i] = boolColumn->IsValid(static_cast<int64_t>(i)) && boolColumn->Value(static_cast<int64_t>(i)) != 0;
         if (!bits.empty() && bits.size() != next.size())
             return arrow::Status::Invalid("Inconsistent filter lengths");
         bits = CombineFilters(std::move(bits), std::move(next));

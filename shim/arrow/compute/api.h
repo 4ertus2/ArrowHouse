@@ -62,6 +62,38 @@ struct ScalarAggregateOptions : public FunctionOptions
     bool skip_nulls = true;
 };
 
+/// Options for the substring kernels used by ClickBench LIKE predicates.
+struct MatchSubstringOptions : public FunctionOptions
+{
+    MatchSubstringOptions() = default;
+    explicit MatchSubstringOptions(std::string pattern_, bool ignore_case_ = false)
+        : pattern(std::move(pattern_)), ignore_case(ignore_case_)
+    {
+    }
+
+    std::string pattern;
+    bool ignore_case = false;
+};
+
+/// Options for `is_in`. The value set is a shim array; the bridge copies it.
+struct SetLookupOptions : public FunctionOptions
+{
+    explicit SetLookupOptions(std::shared_ptr<Array> value_set_) : value_set(std::move(value_set_)) {}
+
+    std::shared_ptr<Array> value_set;
+    bool invert = false;
+};
+
+/// Options for temporal truncation. ClickBench only needs minute truncation.
+struct RoundTemporalOptions : public FunctionOptions
+{
+    RoundTemporalOptions() = default;
+    explicit RoundTemporalOptions(int multiple_, std::string unit_) : multiple(multiple_), unit(std::move(unit_)) {}
+
+    int multiple = 1;
+    std::string unit = "minute";
+};
+
 /// A function callable through the runtime registry.
 class Function
 {
@@ -87,6 +119,18 @@ private:
     /// Called by the registry to reject duplicate registrations.
     std::string name_;
     Arity arity_;
+};
+
+/// Scalar/vector kernel implemented by the hidden Arrow Compute bridge.
+class ScalarFunction : public Function
+{
+public:
+    ScalarFunction(std::string name, Arity arity) : Function(std::move(name), arity) {}
+
+    std::string kind() const override { return "scalar"; }
+
+    Result<Datum> Execute(
+        const std::vector<Datum> & args, const FunctionOptions * options, ExecContext * ctx) const override;
 };
 
 /// Aggregate function whose Execute() runs the full AH aggregation machinery.
@@ -148,9 +192,16 @@ private:
     std::map<std::string, FunctionPtr> table_;
 };
 
+namespace detail
+{
+void registerComputeFunctions(FunctionRegistry * registry);
+}
+
 inline FunctionRegistry * GetFunctionRegistry()
 {
     static FunctionRegistry registry;
+    static const bool registered = (detail::registerComputeFunctions(&registry), true);
+    (void)registered;
     return &registry;
 }
 

@@ -99,8 +99,8 @@ public:
     int GetPosition() const { return static_cast<int>(position); }
 
     const IColumn & Column(int i) const { return *(*columns)[static_cast<size_t>(i)]; }
-    ColumnPtr ColumnPtr(int i) const { return (*columns)[static_cast<size_t>(i)]; }
-    bool ColumnHasNulls(int i) const { return ColumnPtr(i)->MayHaveNulls(); }
+    ColumnPtr GetColumnPtr(int i) const { return (*columns)[static_cast<size_t>(i)]; }
+    bool ColumnHasNulls(int i) const { return GetColumnPtr(i)->MayHaveNulls(); }
 
     TCompositeKey<const Columns *> ToRaw() const
     {

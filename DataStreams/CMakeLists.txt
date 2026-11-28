@@ -6,8 +6,11 @@ add_library(
     AggregatingBlockInputStream.cpp
     IBlockInputStream.cpp
     MergingAggregatedBlockInputStream.cpp
+    ParallelParquetBlockInputStream.cpp
     ParquetBlockInputStream.cpp
     ParquetShimReader.cpp
+    ProgramBlockInputStream.cpp
+    TopNBlockInputStream.cpp
 )
 
 target_link_libraries(DataStreams PUBLIC parquet_raw)

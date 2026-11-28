@@ -243,10 +243,20 @@ void readPrimitive(
 
     std::vector<int16_t> defs(max_def ? static_cast<size_t>(rows) : 0);
     std::vector<NativeType> raw(static_cast<size_t>(rows));
-    int64_t values_read = 0;
-    const int64_t levels_read = max_def
-        ? typed->ReadBatch(rows, defs.data(), nullptr, raw.data(), &values_read)
-        : typed->ReadBatch(rows, nullptr, nullptr, raw.data(), &values_read);
+    int64_t levels_read = 0;
+    int64_t total_values = 0;
+    while (levels_read < rows)
+    {
+        int64_t values_read = 0;
+        const int64_t batch = max_def
+            ? typed->ReadBatch(
+                  rows - levels_read, defs.data() + levels_read, nullptr, raw.data() + total_values, &values_read)
+            : typed->ReadBatch(rows - levels_read, nullptr, nullptr, raw.data() + total_values, &values_read);
+        if (batch <= 0)
+            break;
+        levels_read += batch;
+        total_values += values_read;
+    }
 
     if (levels_read != rows)
     {
@@ -256,7 +266,7 @@ void readPrimitive(
 
     output.validity.assign(static_cast<size_t>(rows), 0);
     output.values.clear();
-    output.values.reserve(static_cast<size_t>(values_read) * sizeof(NativeType));
+    output.values.reserve(static_cast<size_t>(total_values) * sizeof(NativeType));
 
     size_t value_pos = 0;
     for (int64_t row = 0; row < rows; ++row)
@@ -282,10 +292,20 @@ void readBool(
 
     std::vector<int16_t> defs(max_def ? static_cast<size_t>(rows) : 0);
     std::unique_ptr<bool[]> raw = std::make_unique<bool[]>(static_cast<size_t>(rows));
-    int64_t values_read = 0;
-    const int64_t levels_read = max_def
-        ? typed->ReadBatch(rows, defs.data(), nullptr, raw.get(), &values_read)
-        : typed->ReadBatch(rows, nullptr, nullptr, raw.get(), &values_read);
+    int64_t levels_read = 0;
+    int64_t total_values = 0;
+    while (levels_read < rows)
+    {
+        int64_t values_read = 0;
+        const int64_t batch = max_def
+            ? typed->ReadBatch(
+                  rows - levels_read, defs.data() + levels_read, nullptr, raw.get() + total_values, &values_read)
+            : typed->ReadBatch(rows - levels_read, nullptr, nullptr, raw.get() + total_values, &values_read);
+        if (batch <= 0)
+            break;
+        levels_read += batch;
+        total_values += values_read;
+    }
 
     if (levels_read != rows)
     {
@@ -295,7 +315,7 @@ void readBool(
 
     output.validity.assign(static_cast<size_t>(rows), 0);
     output.values.clear();
-    output.values.reserve(static_cast<size_t>(values_read));
+    output.values.reserve(static_cast<size_t>(total_values));
 
     size_t value_pos = 0;
     for (int64_t row = 0; row < rows; ++row)
@@ -318,33 +338,51 @@ void readBinary(
         return;
     }
 
+    /// parquet::ByteArray::ptr points into the reader's page buffer, which is
+    /// reused by the next ReadBatch call. Copy the bytes before reading more.
+    constexpr int64_t batch_size = 8192;
     std::vector<int16_t> defs(max_def ? static_cast<size_t>(rows) : 0);
-    std::vector<parquet::ByteArray> values(static_cast<size_t>(rows));
-    int64_t values_read = 0;
-    const int64_t levels_read = max_def
-        ? typed->ReadBatch(rows, defs.data(), nullptr, values.data(), &values_read)
-        : typed->ReadBatch(rows, nullptr, nullptr, values.data(), &values_read);
-
-    if (levels_read != rows)
-    {
-        error = "short Parquet byte array read";
-        return;
-    }
+    std::vector<parquet::ByteArray> values(static_cast<size_t>(batch_size));
 
     output.validity.assign(static_cast<size_t>(rows), 0);
     output.values.clear();
     output.offsets.assign(static_cast<size_t>(rows) + 1, 0);
 
-    size_t value_pos = 0;
-    for (int64_t row = 0; row < rows; ++row)
+    int64_t levels_read = 0;
+    while (levels_read < rows)
     {
-        if (!max_def || defs[static_cast<size_t>(row)] == max_def)
+        const int64_t batch = std::min(batch_size, rows - levels_read);
+        int64_t values_read = 0;
+        const int64_t read = max_def
+            ? typed->ReadBatch(batch, defs.data() + levels_read, nullptr, values.data(), &values_read)
+            : typed->ReadBatch(batch, nullptr, nullptr, values.data(), &values_read);
+        if (read <= 0)
+            break;
+
+        size_t value_pos = 0;
+        for (int64_t i = 0; i < read; ++i)
         {
-            output.validity[static_cast<size_t>(row)] = 1;
-            const auto & value = values[value_pos++];
-            output.values.insert(output.values.end(), value.ptr, value.ptr + value.len);
+            const int64_t row = levels_read + i;
+            if (!max_def || defs[static_cast<size_t>(row)] == max_def)
+            {
+                if (value_pos >= static_cast<size_t>(values_read))
+                {
+                    error = "inconsistent Parquet byte array read";
+                    return;
+                }
+                const auto & value = values[value_pos++];
+                output.values.insert(output.values.end(), value.ptr, value.ptr + value.len);
+                output.validity[static_cast<size_t>(row)] = 1;
+            }
+            output.offsets[static_cast<size_t>(row) + 1] = static_cast<int32_t>(output.values.size());
         }
-        output.offsets[static_cast<size_t>(row) + 1] = static_cast<int32_t>(output.values.size());
+        levels_read += read;
+    }
+
+    if (levels_read != rows)
+    {
+        error = "short Parquet byte array read";
+        return;
     }
 }
 
@@ -359,33 +397,48 @@ void readFixedBinary(
         return;
     }
 
+    constexpr int64_t batch_size = 8192;
     std::vector<int16_t> defs(max_def ? static_cast<size_t>(rows) : 0);
-    std::vector<parquet::FixedLenByteArray> values(static_cast<size_t>(rows));
-    int64_t values_read = 0;
-    const int64_t levels_read = max_def
-        ? typed->ReadBatch(rows, defs.data(), nullptr, values.data(), &values_read)
-        : typed->ReadBatch(rows, nullptr, nullptr, values.data(), &values_read);
-
-    if (levels_read != rows)
-    {
-        error = "short Parquet fixed binary read";
-        return;
-    }
+    std::vector<parquet::FixedLenByteArray> values(static_cast<size_t>(batch_size));
 
     output.validity.assign(static_cast<size_t>(rows), 0);
     output.values.clear();
-    output.values.reserve(static_cast<size_t>(values_read) * static_cast<size_t>(width));
+    output.values.reserve(static_cast<size_t>(rows) * static_cast<size_t>(width));
 
-    size_t value_pos = 0;
-    for (int64_t row = 0; row < rows; ++row)
+    /// FixedLenByteArray::ptr is owned by the reader and invalidated by the
+    /// next ReadBatch call, so copy the bytes before reading the next chunk.
+    int64_t levels_read = 0;
+    while (levels_read < rows)
     {
-        if (!max_def || defs[static_cast<size_t>(row)] == max_def)
+        const int64_t batch = std::min(batch_size, rows - levels_read);
+        int64_t values_read = 0;
+        const int64_t read = max_def
+            ? typed->ReadBatch(batch, defs.data() + levels_read, nullptr, values.data(), &values_read)
+            : typed->ReadBatch(batch, nullptr, nullptr, values.data(), &values_read);
+        if (read <= 0)
+            break;
+
+        size_t value_pos = 0;
+        for (int64_t i = 0; i < read; ++i)
         {
-            output.validity[static_cast<size_t>(row)] = 1;
-            const uint8_t * ptr = values[value_pos++].ptr;
-            output.values.insert(output.values.end(), ptr, ptr + width);
+            const int64_t row = levels_read + i;
+            if (!max_def || defs[static_cast<size_t>(row)] == max_def)
+            {
+                if (value_pos >= static_cast<size_t>(values_read))
+                {
+                    error = "inconsistent Parquet fixed byte array read";
+                    return;
+                }
+                const uint8_t * ptr = values[value_pos++].ptr;
+                output.values.insert(output.values.end(), ptr, ptr + width);
+                output.validity[static_cast<size_t>(row)] = 1;
+            }
         }
+        levels_read += read;
     }
+
+    if (levels_read != rows)
+        error = "short Parquet fixed byte array read";
 }
 
 } // namespace
@@ -487,7 +540,10 @@ bool Reader::readRowGroup(int row_group, const std::vector<int> & columns, Batch
                     break;
             }
             if (!error.empty())
+            {
+                error = "column '" + field.name + "' in row group " + std::to_string(row_group) + ": " + error;
                 return false;
+            }
 
             out.columns.push_back(std::move(output));
         }

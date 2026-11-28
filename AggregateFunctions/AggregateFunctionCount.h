@@ -48,6 +48,13 @@ public:
         const IColumn ** columns,
         Arena *) const override
     {
+        /// COUNT(*) has no argument columns.
+        if (getArgumentTypes().empty())
+        {
+            data(place).count += row_end - row_begin;
+            return;
+        }
+
         const auto & column = *columns[0];
         if (auto * flags = column.null_bitmap_data())
         {

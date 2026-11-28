@@ -85,8 +85,14 @@ private:
     UInt32 denom_scale;
 };
 
+/// UInt64 values (UserID in ClickBench) do not fit a signed 64-bit sum, so
+/// accumulate them as `double`, like ClickHouse's AVG does. T is an Arrow type
+/// class, hence the C storage type comes from T::CType.
 template <typename T>
-using AvgFieldType = std::conditional_t<std::is_floating_point_v<T>, T, UInt64>;
+using AvgFieldType = std::conditional_t<
+    std::is_floating_point_v<typename T::CType>,
+    typename T::CType,
+    std::conditional_t<std::is_same_v<typename T::CType, uint64_t>, double, std::conditional_t<std::is_signed_v<typename T::CType>, int64_t, uint64_t>>>;
 
 template <typename T>
 class AggregateFunctionAvg : public AggregateFunctionAvgBase<AvgFieldType<T>, UInt64, AggregateFunctionAvg<T>>

@@ -23,11 +23,11 @@ void RegisterSsaFunctions()
     registered = true;
 
     auto * registry = arrow::compute::GetFunctionRegistry();
-    registry->AddFunction(std::make_shared<WrappedAny>(getHouseFunctionName(EAggregate::Some))).ok();
-    registry->AddFunction(std::make_shared<WrappedCount>(getHouseFunctionName(EAggregate::Count))).ok();
-    registry->AddFunction(std::make_shared<WrappedMin>(getHouseFunctionName(EAggregate::Min))).ok();
-    registry->AddFunction(std::make_shared<WrappedMax>(getHouseFunctionName(EAggregate::Max))).ok();
-    registry->AddFunction(std::make_shared<WrappedSum>(getHouseFunctionName(EAggregate::Sum))).ok();
+    registry->AddFunction(std::make_shared<WrappedAny>(getHouseFunctionName(Aggregate::Some))).ok();
+    registry->AddFunction(std::make_shared<WrappedCount>(getHouseFunctionName(Aggregate::Count))).ok();
+    registry->AddFunction(std::make_shared<WrappedMin>(getHouseFunctionName(Aggregate::Min))).ok();
+    registry->AddFunction(std::make_shared<WrappedMax>(getHouseFunctionName(Aggregate::Max))).ok();
+    registry->AddFunction(std::make_shared<WrappedSum>(getHouseFunctionName(Aggregate::Sum))).ok();
     registry->AddFunction(std::make_shared<ArrowGroupBy>(getHouseGroupByName())).ok();
 }
 
@@ -123,10 +123,10 @@ TEST(SsaProgram, AggregatesWithoutKeys)
 
     auto step = std::make_shared<ProgramStep>();
     step->groupBy = {
-        AggregateAssign("sum_x", EAggregate::Sum, {"x"}),
-        AggregateAssign("min_x", EAggregate::Min, {"x"}),
-        AggregateAssign("max_y", EAggregate::Max, {"y"}),
-        AggregateAssign("cnt", EAggregate::Count, {"x"}),
+        AggregateAssign("sum_x", Aggregate::Sum, {"x"}),
+        AggregateAssign("min_x", Aggregate::Min, {"x"}),
+        AggregateAssign("max_y", Aggregate::Max, {"y"}),
+        AggregateAssign("cnt", Aggregate::Count, {"x"}),
     };
 
     auto status = applyProgram(batch, MakeProgram(step));
@@ -153,8 +153,8 @@ TEST(SsaProgram, GroupByOneKey)
 
     auto step = std::make_shared<ProgramStep>();
     step->groupBy = {
-        AggregateAssign("sum_x", EAggregate::Sum, {"x"}),
-        AggregateAssign("sum_y", EAggregate::Sum, {"y"}),
+        AggregateAssign("sum_x", Aggregate::Sum, {"x"}),
+        AggregateAssign("sum_y", Aggregate::Sum, {"y"}),
     };
     step->groupByKeys = {"x"};
 
@@ -194,7 +194,7 @@ TEST(SsaProgram, GroupByTwoKeys)
         {MakeInt16({1, 1, 2}), MakeUInt32({10, 20, 30})});
 
     auto step = std::make_shared<ProgramStep>();
-    step->groupBy = {AggregateAssign("sum_y", EAggregate::Sum, {"y"})};
+    step->groupBy = {AggregateAssign("sum_y", Aggregate::Sum, {"y"})};
     step->groupByKeys = {"x", "y"};
     step->projection = {"x", "y", "sum_y"};
 
@@ -226,7 +226,7 @@ TEST(SsaProgram, GroupByNullableKey)
         {MakeNullableInt16({1, std::nullopt, 1}), MakeUInt32({5, 6, 7})});
 
     auto step = std::make_shared<ProgramStep>();
-    step->groupBy = {AggregateAssign("sum_y", EAggregate::Sum, {"y"})};
+    step->groupBy = {AggregateAssign("sum_y", Aggregate::Sum, {"y"})};
     step->groupByKeys = {"x"};
 
     auto status = applyProgram(batch, MakeProgram(step));
